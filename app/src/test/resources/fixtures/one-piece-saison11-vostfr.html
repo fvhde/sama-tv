@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="fr">
+
+	<head>
+
+		
+<meta name="clckd" content="b31ee4983505f8e76071e409d45ec9f4" />
+
+
+<!-- Meta Tags -->
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- « follow » (15/11/2026) : avant « nofollow », Google ne suivait aucun lien du site (fiches, saisons…) -->
+<meta name="robots" content="index, follow">
+
+<!-- Google Analytics -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-QK64GJ58E9"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-QK64GJ58E9');
+</script>
+
+<!-- Favicon -->
+<link rel="icon" type="image/png" sizes="32x32" href="/img/opti/icon.png?v=5">
+<link rel="apple-touch-icon" sizes="180x180" href="/img/appli/icone-apple-180.png">
+<!-- Appli (PWA) : description, couleur, icône ; installation gérée par js/defaut/appli.js -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#020306">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Anime-Sama">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="stylesheet" href="/css/appli.css?v=1792337067">
+<script defer src="/js/defaut/appli.js?v=1792420538"></script>
+
+<link rel="icon" href="/img/favicon.ico?v=4">
+
+<!-- CSS -->
+<!-- Anti-miroirs : si la page s'affiche sur un domaine qui n'est pas le nôtre, retour au vrai site (liste : /config/domaines.php) -->
+<script>(function(){var ok=["anime-sama.to","anime-sama.tv","anime-sama.si","anime-sama.org"],h=location.hostname.replace(/^www\./,'');if(ok.indexOf(h)===-1&&!/^(localhost|127\.0\.0\.1)$/.test(h)){location.replace('https://anime-sama.to'+location.pathname+location.search+location.hash);}})();</script>
+<link rel="preload" href="/fonts/outfit-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/tailwind.css?v=1792337070">
+<link rel="stylesheet" href="/css/defaut.css?v=1794182838">
+<link rel="stylesheet" href="/css/carte.css?v=1795521655">
+<!-- Fond d'écran choisi dans le footer (appliqué avant l'affichage pour éviter un flash) -->
+<script>try{var fondSite=localStorage.getItem('fondSite');if(fondSite)document.documentElement.setAttribute('data-fond',fondSite);}catch(e){}</script>
+<!-- jQuery & JS -->
+<script src="/js/libs/jquery.min.js?v=3.7.1"></script>
+<script defer src="/js/defaut/defaut.js?v=1795228758"></script>
+<script defer src="/js/defaut/rangees.js?v=1792233832"></script>
+<!-- Cartes du site : menu ⋯ (Watchlist / Favoris / Vu) et webtoons en couleur -->
+<script defer src="/js/defaut/carte.js?v=1792420437"></script>
+<!-- Listes déroulantes du site (tri du catalogue, épisodes, lecteurs, chapitres…) -->
+<link rel="stylesheet" href="/css/deroulant.css?v=1792351032">
+<script defer src="/js/defaut/deroulant.js?v=1794435336"></script>
+<!-- La barre de défilement garde toujours sa place : la page ne se décale plus quand elle apparaît -->
+<style>html { scrollbar-gutter: stable; }</style>
+
+<!-- Enquête sur les pubs qui s'ouvrent toutes seules (inactif sauf ?debug_pub=1), avant Adcash -->
+<script src="/js/defaut/espion-pub.js?v=1792431616"></script>
+<!-- Adcash -->
+<script>
+/* PUBLICITÉS ADCASH, ISOLÉES
+   aclib.js n'est plus chargé dans la page : chaque emplacement <div data-adcash-zone="…"> reçoit une
+   petite iframe (/pub/cadre-adcash.html) qui charge Adcash chez elle. Ses scripts ne voient donc
+   plus la page : fini le lecteur caché (display:none) et la pop-under rattachée aux bandeaux,
+   qui ne peut plus se déclencher que sur un clic dans le bandeau lui-même.
+   Un bandeau non rempli (pas de pub à afficher) est replié, comme avant.
+
+   COMPTEUR : 1 page sur 20 envoie, en quittant, ce qui s'est passé pour chaque emplacement
+   (demandé / rempli / vu au moins 1 s à moitié à l'écran) à /stats/v.php.
+   Résultats dans /systemas/pubs.php (×20), à comparer avec les tableaux de bord des régies. */
+(function () {
+    var TAILLES = { '160x600': [160, 600], '728x90': [728, 90], '300x250': [300, 250], '320x50': [320, 50], '320x100': [320, 100], '300x100': [300, 100], '468x60': [468, 60], '250x250': [250, 250] };
+    var ZONES = { '8653010': '160x600', '8653006': '160x600', '8653014': '728x90', '8653002': '300x250' };
+    var ECHANTILLON = 20;
+    var compte = Math.random() < 1 / ECHANTILLON || /[?&]compteur=1/.test(location.search);   // ?compteur=1 : forcer (essais)
+    var suivi = [];
+
+    var obs = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entrees) {
+        entrees.forEach(function (e) {
+            var s = e.target.__pub; if (!s) return;
+            clearTimeout(s.minuteur);
+            if (e.isIntersecting && e.intersectionRatio >= 0.5) s.minuteur = setTimeout(function () { s.vu = 1; obs.unobserve(e.target); }, 1000);
+        });
+    }, { threshold: [0, 0.5] }) : null;
+
+    function suivre(el, nom) {
+        var s = { z: nom, rempli: 0, vu: 0 };
+        el.__pub = s; suivi.push(s);
+        if (obs) obs.observe(el);
+        return s;
+    }
+
+    // Emplacement Onclicka qui ne peut pas servir : on remet la zone Adcash notée dans data-repli
+    function versRepli(el) {
+        var r = el.getAttribute('data-repli');
+        el.removeAttribute('data-onclicka-zone'); el.removeAttribute('data-taille'); el.removeAttribute('data-adcash-lance');
+        if (r) { el.setAttribute('data-adcash-zone', r); setTimeout(lancer, 0); }
+    }
+
+    function lancer() {
+        var zones = document.querySelectorAll('[data-adcash-zone]:not([data-adcash-lance]),[data-onclicka-zone]:not([data-adcash-lance])');
+        for (var i = 0; i < zones.length; i++) {
+            var el = zones[i];
+            if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;   // caché (colonnes sur téléphone)
+            // Onclicka (11/11/2026) : <div data-onclicka-zone="ID" data-taille="160x600" data-repli="zone Adcash">
+            var oc = el.getAttribute('data-onclicka-zone');
+            var z = oc || el.getAttribute('data-adcash-zone');
+            var t = TAILLES[el.getAttribute('data-taille') || ZONES[z]] || TAILLES['300x250'];
+            // Trop large pour l'écran (728×90 sur téléphone) : pas demandé… sauf data-ajuster, réduit à la largeur dispo
+            var echelle = 1;
+            var adapter = false;
+            if (oc && window.innerWidth < t[0] + 16) { versRepli(el); continue; }   // trop large : la pub Adcash habituelle
+            if (window.innerWidth < t[0] + 16) {
+                if (z === '8653014') {
+                    // Téléphone : Adcash sert ici sa version mobile (8653016, l'essentiel des revenus) ;
+                    // le cadre prend la largeur de l'écran puis la taille exacte de la pub reçue (11/11/2026)
+                    t = [Math.min(t[0], window.innerWidth - 16), 100]; adapter = true;
+                } else if (!el.hasAttribute('data-ajuster')) continue;
+                else echelle = (window.innerWidth - 16) / t[0];
+            }
+            el.setAttribute('data-adcash-lance', '1');
+            var f = document.createElement('iframe');
+            f.src = oc ? '/pub/cadre-onclicka.html?z=' + oc : '/pub/cadre-adcash.html?z=' + z;
+            f.width = t[0]; f.height = t[1];
+            f.title = 'Publicité';
+            f.setAttribute('scrolling', 'no');
+            // 30/11/2026 : sans allow-same-origin pour Onclicka. Avec, le cadre (même domaine que le site) pouvait
+            // toucher la page entière et y poser des pops sur chaque clic. Adcash (coupé) garde l'ancien réglage.
+            f.setAttribute('sandbox', oc ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+            // taille imposée : le CSS des colonnes de côté met « height:auto » aux iframes
+            f.style.cssText = 'border:0;display:block;margin:0 auto;width:' + t[0] + 'px;height:' + t[1] + 'px';
+            if (echelle < 1) {
+                f.style.transform = 'scale(' + echelle + ')';
+                f.style.transformOrigin = '0 0';
+                el.style.width = Math.floor(t[0] * echelle) + 'px';
+                el.style.height = Math.floor(t[1] * echelle) + 'px';
+                el.style.margin = '0 auto';
+                el.style.overflow = 'hidden';   // l'iframe garde sa taille réelle sous le scale()
+            } else {
+                f.style.maxWidth = '100%';
+            }
+            el.appendChild(f);
+            var s = suivre(el, oc ? 'oc-' + oc : z);
+            s.cadre = f; s.el = el; s.adapter = adapter;
+        }
+        // Autres régies suivies par le compteur (emplacements marqués data-pub-suivi)
+        var autres = document.querySelectorAll('[data-pub-suivi]:not([data-pub-lance])');
+        for (var j = 0; j < autres.length; j++) {
+            if (!autres[j].offsetParent) continue;
+            autres[j].setAttribute('data-pub-lance', '1');
+            suivre(autres[j], autres[j].getAttribute('data-pub-suivi')).autre = autres[j];
+        }
+    }
+
+    window.addEventListener('message', function (e) {
+        if ((e.origin !== location.origin && e.origin !== 'null') || !e.data || (e.data.asPub !== 'adcash' && e.data.asPub !== 'onclicka')) return;
+        for (var i = 0; i < suivi.length; i++) {
+            var s = suivi[i];
+            if (s.cadre && s.cadre.contentWindow === e.source) {
+                s.rempli = e.data.rempli ? 1 : 0;
+                if (!s.rempli && e.data.asPub === 'onclicka' && s.el && s.el.hasAttribute('data-repli')) {   // Onclicka vide : Adcash à la place
+                    s.cadre.remove(); s.cadre = null; versRepli(s.el); continue;
+                }
+                if (!s.rempli) { s.cadre.style.display = 'none'; if (s.el) { s.el.style.width = ''; s.el.style.height = ''; } }   // rien à afficher : on replie
+                if (s.rempli && s.adapter && e.data.h > 10) {   // taille exacte de la pub mobile
+                    s.cadre.style.height = e.data.h + 'px';
+                    if (e.data.w > 10 && e.data.w <= window.innerWidth - 16) s.cadre.style.width = e.data.w + 'px';
+                }
+                if (s.el) s.el.dispatchEvent(new CustomEvent('pub-remplie', { detail: !!s.rempli }));
+            }
+        }
+    });
+
+    var envoye = false;
+    function envoyer() {
+        if (!compte || envoye) return;
+        envoye = true;
+        suivi.forEach(function (s) { if (s.autre) s.rempli = s.autre.offsetHeight > 50 ? 1 : 0; });
+        var d = {
+            s: location.pathname.indexOf('/refonte/') === 0 ? 'refonte' : 'site',
+            m: window.innerWidth < 1024 ? 1 : 0,
+            z: suivi.map(function (s) { return [s.z, s.rempli, s.vu]; })
+        };
+        try { navigator.sendBeacon('/stats/v.php', JSON.stringify(d)); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') envoyer(); });
+    window.addEventListener('pagehide', envoyer);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lancer);
+    else lancer();
+})();
+</script>
+
+<!-- NAV BAR -->
+<nav class="asn-navbar">
+    <!-- Menu burger mobile -->
+    <button class="asn-burger">
+        <svg class="w-6 h-6" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+            <path d="M0 3h20v2H0V3zm0 6h20v2H0V9zm0 6h20v2H0v-2z"></path>
+        </svg>
+    </button>
+
+    <!-- Searchbar mobile -->
+    <div class="asn-mobile-search">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M9 9a2 2 0 114 0 2 2 0 01-4 0z" />
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-13a4 4 0 00-3.446 6.032l-2.261 2.26a1 1 0 101.414 1.415l2.261-2.261A4 4 0 1011 5z" clip-rule="evenodd" />
+        </svg>
+        <input name="search_text" type="search" placeholder="Rechercher..." autocomplete="off" spellcheck="false"/>
+    </div>
+    <!-- Mobile Results (outside search box) -->
+    <div id="asn-result-mobile"></div>
+
+    <!-- Logo -->
+    <a href="/" class="asn-logo">
+        <img class="asn-logo-desktop" src="/img/opti/logo_banniere.webp" alt="Anime-Sama"/>
+        <img class="asn-logo-mobile" src="/img/opti/logo.webp" alt="Anime-Sama"/>
+    </a>
+
+    <!-- Donate -->
+    <a href="https://www.paypal.com/donate/?hosted_button_id=3FBNLMGT3JAJ2" class="asn-donate-btn">
+        <img src="/img/opti/flag_pal.webp" alt="PayPal"/>
+    </a>
+
+    <!-- Social Discord -->
+    <a href="https://discord.gg/mKbYYbmxY8" class="asn-social-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" class="bi bi-discord" viewBox="0 0 16 16">
+            <path d="M13.545 2.907a13.2 13.2 0 0 0-3.257-1.011.05.05 0 0 0-.052.025c-.141.25-.297.577-.406.833a12.2 12.2 0 0 0-3.658 0 8 8 0 0 0-.412-.833.05.05 0 0 0-.052-.025c-1.125.194-2.22.534-3.257 1.011a.04.04 0 0 0-.021.018C.356 6.024-.213 9.047.066 12.032q.003.022.021.037a13.3 13.3 0 0 0 3.995 2.02.05.05 0 0 0 .056-.019q.463-.63.818-1.329a.05.05 0 0 0-.01-.059l-.018-.011a9 9 0 0 1-1.248-.595.05.05 0 0 1-.02-.066l.015-.019q.127-.095.248-.195a.05.05 0 0 1 .051-.007c2.619 1.196 5.454 1.196 8.041 0a.05.05 0 0 1 .053.007q.121.1.248.195a.05.05 0 0 1-.004.085 8 8 0 0 1-1.249.594.05.05 0 0 0-.03.03.05.05 0 0 0 .003.041c.24.465.515.909.817 1.329a.05.05 0 0 0 .056.019 13.2 13.2 0 0 0 4.001-2.02.05.05 0 0 0 .021-.037c.334-3.451-.559-6.449-2.366-9.106a.03.03 0 0 0-.02-.019m-8.198 7.307c-.789 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.45.73 1.438 1.613 0 .888-.637 1.612-1.438 1.612m5.316 0c-.788 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.451.73 1.438 1.613 0 .888-.631 1.612-1.438 1.612"/>
+        </svg>
+    </a>
+
+    <!-- Social X 
+    <a href="https://x.com/anime_samafr" class="asn-social-link">
+        <svg viewBox="0 0 1200 1227" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M714.163 519.284L1160.89 0H1055.03L667.137 450.887L357.328 0H0L468.492 681.821L0 1226.37H105.866L515.491 750.218L842.672 1226.37H1200L714.137 519.284H714.163ZM569.165 687.828L521.697 619.934L144.011 79.6944H306.615L611.412 515.685L658.88 583.579L1055.08 1150.3H892.476L569.165 687.854V687.828Z" fill="currentColor"/>
+        </svg>
+    </a>-->
+
+    <!-- Desktop Navigation -->
+    <div class="asn-nav-desktop">
+        <!-- Search -->
+        <div class="asn-desktop-search">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M9 9a2 2 0 114 0 2 2 0 01-4 0z" />
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-13a4 4 0 00-3.446 6.032l-2.261 2.26a1 1 0 101.414 1.415l2.261-2.261A4 4 0 1011 5z" clip-rule="evenodd" />
+            </svg>
+            <input name="search_text" type="search" placeholder="Rechercher une œuvre..." autocomplete="off" spellcheck="false"/>
+            <div id="asn-result-desktop"></div>
+        </div>
+
+        <!-- Catalogue -->
+        <a href="/catalogue" class="asn-nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+            </svg>
+            <span>Catalogue</span>
+        </a>
+
+        <!-- Planning -->
+        <a href="/planning" class="asn-nav-link">
+			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+				<path d="M12.75 12.75a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM7.5 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM8.25 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM9.75 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM10.5 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM12.75 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM14.25 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM15 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM16.5 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM15 12.75a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM16.5 13.5a.75.75 0 100-1.5.75.75 0 000 1.5z" />
+				<path fill-rule="evenodd" d="M6.75 2.25A.75.75 0 017.5 3v1.5h9V3A.75.75 0 0118 3v1.5h.75a3 3 0 013 3v11.25a3 3 0 01-3 3H5.25a3 3 0 01-3-3V7.5a3 3 0 013-3H6V3a.75.75 0 01.75-.75zm13.5 9a1.5 1.5 0 00-1.5-1.5H5.25a1.5 1.5 0 00-1.5 1.5v7.5a1.5 1.5 0 001.5 1.5h13.5a1.5 1.5 0 001.5-1.5v-7.5z" clip-rule="evenodd" />
+			</svg>
+            <span>Planning</span>
+        </a>
+
+        <!-- Aide -->
+        <a href="/aide" class="asn-nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                <path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm11.378-3.917c-.89-.777-2.366-.777-3.255 0a.75.75 0 0 1-.988-1.129c1.454-1.272 3.776-1.272 5.23 0 1.513 1.324 1.513 3.518 0 4.842a3.75 3.75 0 0 1-.837.552c-.676.328-1.028.774-1.028 1.152v.75a.75.75 0 0 1-1.5 0v-.75c0-1.279 1.06-2.107 1.875-2.502.182-.088.351-.199.503-.331.83-.727.83-1.857 0-2.584ZM12 18a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clip-rule="evenodd" />
+            </svg>
+            <span>Aide</span>
+        </a>
+
+        <!-- Profil -->
+        <a href="/profil" class="asn-nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z" clip-rule="evenodd" />
+            </svg>
+            <span>Profil (Déconnecté)</span>        </a>
+    </div>
+</nav>
+
+<!-- MOBILE MENU DRAWER -->
+<div class="asn-mobile-menu">
+    <div class="asn-menu-backdrop"></div>
+    
+    <nav class="asn-menu-panel">
+        <div class="asn-menu-nav">
+            <a href="/catalogue">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+                </svg>
+                <span>Catalogue</span>
+            </a>
+            <a href="/planning">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+					<path d="M12.75 12.75a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM7.5 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM8.25 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM9.75 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM10.5 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM12.75 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM14.25 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM15 17.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM16.5 15.75a.75.75 0 100-1.5.75.75 0 000 1.5zM15 12.75a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM16.5 13.5a.75.75 0 100-1.5.75.75 0 000 1.5z" />
+					<path fill-rule="evenodd" d="M6.75 2.25A.75.75 0 017.5 3v1.5h9V3A.75.75 0 0118 3v1.5h.75a3 3 0 013 3v11.25a3 3 0 01-3 3H5.25a3 3 0 01-3-3V7.5a3 3 0 013-3H6V3a.75.75 0 01.75-.75zm13.5 9a1.5 1.5 0 00-1.5-1.5H5.25a1.5 1.5 0 00-1.5 1.5v7.5a1.5 1.5 0 001.5 1.5h13.5a1.5 1.5 0 001.5-1.5v-7.5z" clip-rule="evenodd" />
+				</svg>
+                <span>Planning</span>
+            </a>
+            <a href="/aide">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                    <path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm11.378-3.917c-.89-.777-2.366-.777-3.255 0a.75.75 0 0 1-.988-1.129c1.454-1.272 3.776-1.272 5.23 0 1.513 1.324 1.513 3.518 0 4.842a3.75 3.75 0 0 1-.837.552c-.676.328-1.028.774-1.028 1.152v.75a.75.75 0 0 1-1.5 0v-.75c0-1.279 1.06-2.107 1.875-2.502.182-.088.351-.199.503-.331.83-.727.83-1.857 0-2.584ZM12 18a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clip-rule="evenodd" />
+                </svg>
+                <span>Aide</span>
+            </a>
+
+            <a href="https://discord.gg/mKbYYbmxY8">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" class="bi bi-discord" viewBox="0 0 16 16">
+                    <path d="M13.545 2.907a13.2 13.2 0 0 0-3.257-1.011.05.05 0 0 0-.052.025c-.141.25-.297.577-.406.833a12.2 12.2 0 0 0-3.658 0 8 8 0 0 0-.412-.833.05.05 0 0 0-.052-.025c-1.125.194-2.22.534-3.257 1.011a.04.04 0 0 0-.021.018C.356 6.024-.213 9.047.066 12.032q.003.022.021.037a13.3 13.3 0 0 0 3.995 2.02.05.05 0 0 0 .056-.019q.463-.63.818-1.329a.05.05 0 0 0-.01-.059l-.018-.011a9 9 0 0 1-1.248-.595.05.05 0 0 1-.02-.066l.015-.019q.127-.095.248-.195a.05.05 0 0 1 .051-.007c2.619 1.196 5.454 1.196 8.041 0a.05.05 0 0 1 .053.007q.121.1.248.195a.05.05 0 0 1-.004.085 8 8 0 0 1-1.249.594.05.05 0 0 0-.03.03.05.05 0 0 0 .003.041c.24.465.515.909.817 1.329a.05.05 0 0 0 .056.019 13.2 13.2 0 0 0 4.001-2.02.05.05 0 0 0 .021-.037c.334-3.451-.559-6.449-2.366-9.106a.03.03 0 0 0-.02-.019m-8.198 7.307c-.789 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.45.73 1.438 1.613 0 .888-.637 1.612-1.438 1.612m5.316 0c-.788 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.451.73 1.438 1.613 0 .888-.631 1.612-1.438 1.612"/>
+                </svg>
+                <span>Discord</span>
+            </a>
+            
+            <!-- X
+            <a href="https://x.com/anime_samafr">
+                <svg viewBox="0 0 1200 1227" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M714.163 519.284L1160.89 0H1055.03L667.137 450.887L357.328 0H0L468.492 681.821L0 1226.37H105.866L515.491 750.218L842.672 1226.37H1200L714.137 519.284H714.163ZM569.165 687.828L521.697 619.934L144.011 79.6944H306.615L611.412 515.685L658.88 583.579L1055.08 1150.3H892.476L569.165 687.854V687.828Z" fill="currentColor"/>
+                </svg>
+                <span>X</span>
+            </a>-->
+
+            <a href="/profil">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z" clip-rule="evenodd" />
+                </svg>
+                <span>Profil (Déconnecté)</span>            </a>
+        </div>
+    </nav>
+</div>
+
+<!-- Scroll to Top Button -->
+<div style="z-index:300;" id="scrollProgressWrapper">
+    <svg id="scrollProgressSvg" width="60" height="60" viewBox="0 0 60 60" class="absolute top-0 left-0 z-10" style="opacity: 1; transition: opacity 0.3s ease; pointer-events: none;">
+        <circle cx="30" cy="30" r="26" stroke="#0c4a6e" stroke-width="4" fill="none" stroke-linecap="round" />
+    </svg>
+
+	<button onclick="topFunction()" id="topBtn" style="background: rgba(39, 56, 70, 0.3);" class="pointer-events-auto rounded-full p-2 w-12 h-12 flex items-center justify-center hover:opacity-80 transition-all duration-200 z-20 relative">
+		<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-black" viewBox="0 0 20 20" fill="currentColor">
+		<path fill-rule="evenodd" d="M3.293 9.707a1 1 0 010-1.414l6-6a1 1 0 011.414 0l6 6a1 1 0 01-1.414 1.414L11 5.414V17a1 1 0 11-2 0V5.414L4.707 9.707a1 1 0 01-1.414 0z" clip-rule="evenodd" />
+		</svg>
+	</button>
+</div>
+
+		<meta name="keywords" content="One Piece , Wan Pisu, ONE PIECE FAN LETTER, One Piece Log: Fish-Man Island Saga, One Piece: Pirate King, Saison 1, Saison 2, Saison 3, Saison 4, Saison 5, Saison 6, Saison 7, Saison 8, Saison 9, Saison 10, Film, OAV, VOSTFR, VF, Scans, anime-sama, anime, scan, anime sama, vostfr, vf, streaming, streaming vostfr, streaming vf, sans pubs, streaming sans pubs, streaming scan">
+		<meta name="description" content="One Piece  - Saga 11 (Egghead) en VOSTFR : regarder les épisodes en streaming sur Anime-Sama. Il fut un temps où Gold Roger était le plus grand de tous les…">
+		<title>One Piece  - Saga 11 (Egghead) | Anime-Sama - Streaming et catalogage d'animes et scans.</title>
+		<script>$(document).ready(function(){$("#avOeuvre").html("Saga 11 (Egghead)");});</script>
+		<link rel="canonical" href="https://anime-sama.to/catalogue/one-piece/saison11/vostfr/" />
+
+	</head>
+
+	<body>
+
+		<div id="blocEntier" class="grid grid-cols-8 pb-16">
+
+	<div id="sousBlocLeft" style="margin-top: 600px; margin-left: 20px;" class="hidden lg:block">
+		<div id="bannLeft" class="ad-container">
+		<span class="ad-label">Publicité</span>
+			<a href="https://korbo.fr/jeux/animedle?utm_source=anime-sama&utm_medium=banniere&utm_campaign=animedle-sky" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_animedle_skyscraper.png" alt="Korbo - Skyscraper Animedle" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>
+			<div class="ad-content"><div data-onclicka-zone="6091760" data-taille="160x600"></div></div>
+			<!--<a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_skyscraper.jpg" alt="Eneba - Jeux moins chers" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>-->
+		</div>
+	</div>
+
+	<div id="sousBlocMiddle" class="col-span-8 mx-3 lg:col-span-6 lg:mx-0 mt-6 z-20"><!-- liste épisodes -->
+<script data-source="bdd">var eps1 = ["lien:104954","lien:104957","lien:104960","lien:104963","lien:104966","lien:104969","lien:104972","lien:104975","lien:104978","lien:104981","lien:286949","lien:104985","lien:104988","lien:104991","lien:104994","lien:104997","lien:105000","lien:105003","lien:105006","lien:105009","lien:105012","lien:105015","lien:105018","lien:105021","lien:105024","lien:105027","lien:105030","lien:105033","lien:105036","lien:105039","lien:105042","lien:105045","lien:105048","lien:105051","lien:105054","lien:105057","lien:105060","lien:105063","lien:105066","lien:105069","lien:105072","lien:105075","lien:105078","lien:105081","lien:105084","lien:105087","lien:105090","lien:105093","lien:105096","lien:105099","lien:105102","lien:105105","lien:105108","lien:105111","lien:105114","lien:105117","lien:105120","lien:105123","lien:105126","lien:105129","lien:105132","lien:105135","lien:105138","lien:105141","lien:105144","lien:105147","lien:105150","lien:105153","lien:105156","lien:105159","lien:105162","lien:105165","lien:105167","lien:105170"];
+var eps2 = ["lien:286915","lien:286917","lien:286919","lien:286922","lien:286923","lien:286925","lien:286928","lien:286929","lien:286931","lien:286933","lien:286935","lien:286937","lien:286939","lien:286940","lien:286943","lien:286945","lien:286948","lien:286950","lien:286952","lien:286954","lien:286956","lien:286958","lien:286961","lien:286962","lien:286963","lien:286966","lien:286968","lien:286970","lien:286973","lien:286974","lien:286976","lien:286979","lien:286980","lien:286982","lien:286985","lien:286986","lien:286988","lien:286192","lien:286196","lien:286195","lien:286190","lien:286193","lien:286201","lien:286202","lien:286200","lien:286205","lien:286207","lien:286212","lien:286211","lien:286210","lien:286217","lien:286216","lien:288497","lien:288499","lien:288502","lien:288503","lien:288506","lien:288507","lien:288510","lien:288511","lien:288513","lien:288515","lien:288517","lien:288519","lien:288521","lien:288524","lien:288526","","","","","","",""];
+var eps3 = ["lien:286916","lien:286918","lien:286920","lien:286921","lien:286924","lien:286926","lien:286927","lien:286930","lien:286932","lien:286934","lien:286936","lien:286938","lien:286941","lien:286942","lien:286944","lien:286946","lien:286947","lien:286951","lien:286953","lien:286955","lien:286957","lien:286959","lien:286960","lien:286964","lien:286965","lien:286967","lien:286969","lien:286971","lien:286972","lien:286975","lien:286977","lien:286978","lien:286981","lien:286984","lien:286983","lien:286987","lien:286989","lien:286194","lien:286199","lien:286198","lien:286191","lien:286197","lien:286203","lien:286204","lien:286208","lien:286206","lien:286209","lien:286215","lien:286213","lien:286214","lien:286219","lien:286218","lien:288498","lien:288500","lien:288501","lien:288504","lien:288505","lien:288508","lien:288509","lien:288512","lien:288514","lien:288516","lien:288518","lien:288520","lien:288522","lien:288523","lien:288525","","","","","","",""];
+var eps4 = ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","lien:105068","","lien:105074","lien:105077","lien:105080","lien:105083","lien:105086","lien:105089","lien:105092","lien:105095","lien:105098","lien:105101","lien:105104","lien:105107","lien:105110","lien:105113","lien:105116","lien:105119","lien:105122","lien:105125","lien:105128","lien:105131","lien:105134","lien:105137","lien:105140","","","","","","","","","",""];
+var eps5 = ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","lien:105143","lien:105146","lien:105149","lien:105152","lien:105155","lien:105158","lien:105161","lien:105164","","lien:105169"];
+var eps6 = ["lien:272925","lien:272926","lien:272927","lien:272928","lien:272929","lien:272930","lien:272931","lien:272932","lien:272933","lien:272934","","lien:272935","lien:272936","lien:272937","lien:272938","lien:272939","lien:272940","lien:272941","lien:272942","lien:272943","lien:272944","lien:272945","lien:272946","lien:272947","lien:272948","lien:272949","lien:272950","lien:272951","lien:272952","lien:272953","lien:272954","lien:272955","lien:272956","lien:272957","lien:272958","lien:272959","lien:272960","lien:272961","lien:272962","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+var eps7 = ["","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","lien:105071","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+var epsMeta = {"272925":["sendvid.com"],"104954":["ansembed.net"],"286915":["voe.sx"],"286916":["uqload.vc"],"272926":["sendvid.com"],"104957":["ansembed.net"],"286917":["voe.sx"],"286918":["uqload.vc"],"272927":["sendvid.com"],"104960":["ansembed.net"],"286919":["voe.sx"],"286920":["uqload.vc"],"272928":["sendvid.com"],"104963":["ansembed.net"],"286922":["voe.sx"],"286921":["uqload.vc"],"272929":["sendvid.com"],"104966":["ansembed.net"],"286923":["voe.sx"],"286924":["uqload.vc"],"272930":["sendvid.com"],"104969":["ansembed.net"],"286925":["voe.sx"],"286926":["uqload.vc"],"272931":["sendvid.com"],"104972":["ansembed.net"],"286928":["voe.sx"],"286927":["uqload.vc"],"272932":["sendvid.com"],"104975":["ansembed.net"],"286929":["voe.sx"],"286930":["uqload.vc"],"272933":["sendvid.com"],"104978":["ansembed.net"],"286931":["voe.sx"],"286932":["uqload.vc"],"272934":["sendvid.com"],"104981":["ansembed.net"],"286933":["voe.sx"],"286934":["uqload.vc"],"286949":["ansembed.net"],"286935":["voe.sx"],"286936":["uqload.vc"],"272935":["sendvid.com"],"104985":["ansembed.net"],"286937":["voe.sx"],"286938":["uqload.vc"],"272936":["sendvid.com"],"104988":["ansembed.net"],"286939":["voe.sx"],"286941":["uqload.vc"],"272937":["sendvid.com"],"104991":["ansembed.net"],"286940":["voe.sx"],"286942":["uqload.vc"],"272938":["sendvid.com"],"104994":["ansembed.net"],"286943":["voe.sx"],"286944":["uqload.vc"],"272939":["sendvid.com"],"104997":["ansembed.net"],"286945":["voe.sx"],"286946":["uqload.vc"],"272940":["sendvid.com"],"105000":["ansembed.net"],"286948":["voe.sx"],"286947":["uqload.vc"],"272941":["sendvid.com"],"105003":["ansembed.net"],"286950":["voe.sx"],"286951":["uqload.vc"],"272942":["sendvid.com"],"105006":["ansembed.net"],"286952":["voe.sx"],"286953":["uqload.vc"],"272943":["sendvid.com"],"105009":["ansembed.net"],"286954":["voe.sx"],"286955":["uqload.vc"],"272944":["sendvid.com"],"105012":["ansembed.net"],"286956":["voe.sx"],"286957":["uqload.vc"],"272945":["sendvid.com"],"105015":["ansembed.net"],"286958":["voe.sx"],"286959":["uqload.vc"],"272946":["sendvid.com"],"105018":["ansembed.net"],"286961":["voe.sx"],"286960":["uqload.vc"],"272947":["sendvid.com"],"105021":["ansembed.net"],"286962":["voe.sx"],"286964":["uqload.vc"],"272948":["sendvid.com"],"105024":["ansembed.net"],"286963":["voe.sx"],"286965":["uqload.vc"],"272949":["sendvid.com"],"105027":["ansembed.net"],"286966":["voe.sx"],"286967":["uqload.vc"],"272950":["sendvid.com"],"105030":["ansembed.net"],"286968":["voe.sx"],"286969":["uqload.vc"],"272951":["sendvid.com"],"105033":["ansembed.net"],"286970":["voe.sx"],"286971":["uqload.vc"],"272952":["sendvid.com"],"105036":["ansembed.net"],"286973":["voe.sx"],"286972":["uqload.vc"],"272953":["sendvid.com"],"105039":["ansembed.net"],"286974":["voe.sx"],"286975":["uqload.vc"],"272954":["sendvid.com"],"105042":["ansembed.net"],"286976":["voe.sx"],"286977":["uqload.vc"],"272955":["sendvid.com"],"105045":["ansembed.net"],"286979":["voe.sx"],"286978":["uqload.vc"],"272956":["sendvid.com"],"105048":["ansembed.net"],"286980":["voe.sx"],"286981":["uqload.vc"],"272957":["sendvid.com"],"105051":["ansembed.net"],"286982":["voe.sx"],"286984":["uqload.vc"],"272958":["sendvid.com"],"105054":["ansembed.net"],"286985":["voe.sx"],"286983":["uqload.vc"],"272959":["sendvid.com"],"105057":["ansembed.net"],"286986":["voe.sx"],"286987":["uqload.vc"],"272960":["sendvid.com"],"105060":["ansembed.net"],"286988":["voe.sx"],"286989":["uqload.vc"],"272961":["sendvid.com"],"105063":["ansembed.net"],"286192":["voe.sx"],"286194":["uqload.vc"],"272962":["sendvid.com"],"105066":["ansembed.net"],"286196":["voe.sx"],"286199":["uqload.vc"],"105068":["smoothpre.com"],"105069":["ansembed.net"],"286195":["voe.sx"],"286198":["uqload.vc"],"105071":["oneupload.to"],"105072":["ansembed.net"],"286190":["voe.sx"],"286191":["uqload.vc"],"105074":["smoothpre.com"],"105075":["ansembed.net"],"286193":["voe.sx"],"286197":["uqload.vc"],"105077":["smoothpre.com"],"105078":["ansembed.net"],"286201":["voe.sx"],"286203":["uqload.vc"],"105080":["smoothpre.com"],"105081":["ansembed.net"],"286202":["voe.sx"],"286204":["uqload.vc"],"105083":["smoothpre.com"],"105084":["ansembed.net"],"286200":["voe.sx"],"286208":["uqload.vc"],"105086":["smoothpre.com"],"105087":["ansembed.net"],"286205":["voe.sx"],"286206":["uqload.vc"],"105089":["smoothpre.com"],"105090":["ansembed.net"],"286207":["voe.sx"],"286209":["uqload.vc"],"105092":["smoothpre.com"],"105093":["ansembed.net"],"286212":["voe.sx"],"286215":["uqload.vc"],"105095":["smoothpre.com"],"105096":["ansembed.net"],"286211":["voe.sx"],"286213":["uqload.vc"],"105098":["smoothpre.com"],"105099":["ansembed.net"],"286210":["voe.sx"],"286214":["uqload.vc"],"105101":["smoothpre.com"],"105102":["ansembed.net"],"286217":["voe.sx"],"286219":["uqload.vc"],"105104":["smoothpre.com"],"105105":["ansembed.net"],"286216":["voe.sx"],"286218":["uqload.vc"],"105107":["smoothpre.com"],"105108":["ansembed.net"],"288497":["voe.sx"],"288498":["uqload.vc"],"105110":["smoothpre.com"],"105111":["ansembed.net"],"288499":["voe.sx"],"288500":["uqload.vc"],"105113":["smoothpre.com"],"105114":["ansembed.net"],"288502":["voe.sx"],"288501":["uqload.vc"],"105116":["smoothpre.com"],"105117":["ansembed.net"],"288503":["voe.sx"],"288504":["uqload.vc"],"105119":["smoothpre.com"],"105120":["ansembed.net"],"288506":["voe.sx"],"288505":["uqload.vc"],"105122":["smoothpre.com"],"105123":["ansembed.net"],"288507":["voe.sx"],"288508":["uqload.vc"],"105125":["smoothpre.com"],"105126":["ansembed.net"],"288510":["voe.sx"],"288509":["uqload.vc"],"105128":["smoothpre.com"],"105129":["ansembed.net"],"288511":["voe.sx"],"288512":["uqload.vc"],"105131":["smoothpre.com"],"105132":["ansembed.net"],"288513":["voe.sx"],"288514":["uqload.vc"],"105134":["smoothpre.com"],"105135":["ansembed.net"],"288515":["voe.sx"],"288516":["uqload.vc"],"105137":["smoothpre.com"],"105138":["ansembed.net"],"288517":["voe.sx"],"288518":["uqload.vc"],"105140":["smoothpre.com"],"105141":["ansembed.net"],"288519":["voe.sx"],"288520":["uqload.vc"],"105143":["embed4me.com"],"105144":["ansembed.net"],"288521":["voe.sx"],"288522":["uqload.vc"],"105146":["embed4me.com"],"105147":["ansembed.net"],"288524":["voe.sx"],"288523":["uqload.vc"],"105149":["embed4me.com"],"105150":["ansembed.net"],"288526":["voe.sx"],"288525":["uqload.vc"],"105152":["embed4me.com"],"105153":["ansembed.net"],"105155":["embed4me.com"],"105156":["ansembed.net"],"105158":["embed4me.com"],"105159":["ansembed.net"],"105161":["embed4me.com"],"105162":["ansembed.net"],"105164":["embed4me.com"],"105165":["ansembed.net"],"105167":["ansembed.net"],"105169":["embed4me.com"],"105170":["ansembed.net"]};
+var epsJeton = "3047.1796230800.c6d33ceb8d228aab4ad0a385";
+var epsOrdreFinal = true;
+</script>
+<!-- script vidéo -->
+<script defer src="/js/contenu/videos.js?v=1795228758"></script>
+<script defer src="/js/contenu/lecteur.js?v=1794461006"></script>
+
+<div class="ct-page">
+	<link rel="stylesheet" href="/css/contenu.css?v=1795239185">
+
+<div class="ct-tete">
+    <!-- Toute la bannière ramène à la fiche de l'œuvre -->
+    <a href="/catalogue/one-piece/" class="ct-banniere-lien" aria-label="Fiche de l’œuvre"><img id="imgOeuvre" class="ct-banniere" src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/one-piece.jpg" alt="One Piece " fetchpriority="high" decoding="async"></a>
+    <div class="ct-tete-contenu">
+        <a href="/catalogue/one-piece/" class="ct-retour">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
+            Fiche de l’œuvre
+        </a>
+        <h1 id="titreOeuvre" class="ct-titre">One Piece </h1>
+        <h2 id="avOeuvre" class="ct-saison"></h2>
+    </div>
+</div>
+
+<div class="ct-choix">
+        <label class="ct-select-saison">
+        <span class="ct-etiquette">Saison</span>
+        <select onchange="if (this.value) location.href = this.value;" aria-label="Changer de saison">
+                        <option value="/catalogue/one-piece/saison1/vostfr/">Saga 1 East Blue [Episode 1 à 61]</option>
+                        <option value="/catalogue/one-piece/saison2/vostfr/">Saga 2 Alabasta [Episode 62 à 143]</option>
+                        <option value="/catalogue/one-piece/saison3/vostfr/">Saga 3 Ile céleste [Episode 144 à 206]</option>
+                        <option value="/catalogue/one-piece/saison4/vostfr/">Saga 4 Water Seven [Episode 207 à 336]</option>
+                        <option value="/catalogue/one-piece/saison5/vostfr/">Saga 5 Thriller Bark [Episode 337 à 389]</option>
+                        <option value="/catalogue/one-piece/saison6/vostfr/">Saga 6 Guerre au Sommet [Episode 390 à 516]</option>
+                        <option value="/catalogue/one-piece/saison7/vostfr/">Saga 7 Ile des Hommes-Poissons [Episode 517 à 574]</option>
+                        <option value="/catalogue/one-piece/saison8/vostfr/">Saga 8 Dressrosa [Episode 575 à 746]</option>
+                        <option value="/catalogue/one-piece/saison9/vostfr/">Saga 9 Ile Tougato [Episode 747 à 877]</option>
+                        <option value="/catalogue/one-piece/saison10/vostfr/">Saga 10 Pays des Wa [Episode 878 à 1088]</option>
+                        <option value="/catalogue/one-piece/saison11/vostfr/" selected>Saga 11 Egghead [Episode 1089 à 1155]</option>
+                        <option value="/catalogue/one-piece/saison12/vostfr/">Saga 12 Elbaf [Episode 1156 à ...]</option>
+                        <option value="/catalogue/one-piece/film/vostfr/">Films</option>
+                        <option value="/catalogue/one-piece/oav/vostfr/">Fan Letter</option>
+                        <option value="/catalogue/one-piece/saison1hs/vostfr/">One Piece Log: Fish-Man Island Saga</option>
+                        <option value="/catalogue/one-piece/saison2hs/vostfr/">One Piece Heroines</option>
+                        <option value="/catalogue/one-piece/kai/vostfr/">Kai - Saga 1 (East Blue)</option>
+                        <option value="/catalogue/one-piece/kai2/vostfr/">Kai - Saga 2 (Alabasta)</option>
+                        <option value="/catalogue/one-piece/kai3/vostfr/">Kai - Saga 3 (Ile céleste)</option>
+                        <option value="/catalogue/one-piece/kai4/vostfr/">Kai - Saga 4 (Water Seven)</option>
+                        <option value="/catalogue/one-piece/kai5/vostfr/">Kai - Saga 5 (Thriller Bark)</option>
+                        <option value="/catalogue/one-piece/kai6/vostfr/">Kai - Saga 6 (Guerre au Sommet)</option>
+                        <option value="/catalogue/one-piece/kai7/vostfr/">Kai - Saga 7 (Ile des Hommes-Poissons)</option>
+                        <option value="/catalogue/one-piece/kai8/vostfr/">Kai - Saga 8 (Dressrosa)</option>
+                        <option value="/catalogue/one-piece/kai9/vostfr/">Kai - Saga 9 (Quatre Empereurs)</option>
+                        <option value="/catalogue/one-piece/kai10/vostfr/">Kai - Saga 10 (Pays des Wa)</option>
+                        <option value="/catalogue/one-piece/kai11/vostfr/">Kai - Saga 11 (Egghead)</option>
+                        <option value="/catalogue/one-piece/scan/vf/">Scans (couleur)</option>
+                        <option value="/catalogue/one-piece/scan_noir-et-blanc/vf/">Scans (noir et blanc)</option>
+                    </select>
+    </label>
+    
+    <div class="ct-langues" role="group" aria-label="Langue">
+                <a href="../vostfr" id="switchVOSTFR" class="ct-langue ct-langue-active" aria-current="page">
+            <img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="" width="22" height="15">            <span>VOSTFR</span>
+        </a>
+                <a href="../vf" id="switchVF" class="ct-langue">
+            <img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="" width="22" height="15">            <span>VF</span>
+        </a>
+            </div>
+</div>
+
+<p id="messagePage" class="ct-message"></p>
+<p id="ctLangueAbsente" class="ct-message ct-langue-absente" hidden></p>
+<script>
+/* Arrivé ici depuis une autre saison regardée dans une langue que cette saison n'a pas encore */
+(function () {
+    var m = /^#sans-([a-z0-9]+)$/.exec(location.hash);
+    if (!m) return;
+    var noms = {"vostfr":"VOSTFR","vf":"VF","vf1":"VF1","vf2":"VF2","va":"VA","vj":"VJ","var":"VAR","vkr":"VKR","vcn":"VCN","vqc":"VQC"};
+    var voulue = noms[m[1]] || m[1].toUpperCase();
+    var ici = "VOSTFR";
+    var p = document.getElementById('ctLangueAbsente');
+    p.textContent = 'Cette saison n’est pas encore disponible en ' + voulue + ' : elle est affichée en ' + ici + '.';
+    p.hidden = false;
+    history.replaceState(null, '', location.pathname + location.search);
+})();
+</script>
+<script>var ctSaisonSuivante = {"nom":"Saga 12 Elbaf [Episode 1156 à ...]","url":"/catalogue/one-piece/saison12/vostfr/"};</script>
+<script>
+var languesDispo = ["vostfr","vf"];
+var lecteursInfos = {"ansembed.net":{"nom":"Vidmoly","pub":1,"hd":true},"vidmoly.to":{"nom":"Vidmoly","pub":1,"hd":true},"vidmoly.net":{"nom":"Vidmoly","pub":1,"hd":true},"vidmoly.biz":{"nom":"Vidmoly","pub":1,"hd":true},"smoothpre.com":{"nom":"Earnvids","pub":2,"hd":true},"morencius.com":{"nom":"Earnvids","pub":2,"hd":true},"movearnpre.com":{"nom":"Earnvids","pub":2,"hd":true},"dingtezuni.com":{"nom":"Earnvids","pub":2,"hd":true},"earnvids.com":{"nom":"Earnvids","pub":2,"hd":true},"voe.sx":{"nom":"VOE","pub":2,"hd":false},"teresapoliticallearn.com":{"nom":"VOE","pub":2,"hd":false},"megankiddifference.com":{"nom":"VOE","pub":2,"hd":false},"jeremyparticipantanything.com":{"nom":"VOE","pub":2,"hd":false},"jamesbornmain.com":{"nom":"VOE","pub":2,"hd":false},"claireguessthousand.com":{"nom":"VOE","pub":2,"hd":false},"derricknationtop.com":{"nom":"VOE","pub":2,"hd":false},"shanelocaldog.com":{"nom":"VOE","pub":2,"hd":false},"jamespatterncamera.com":{"nom":"VOE","pub":2,"hd":false},"shannoncoldalready.com":{"nom":"VOE","pub":2,"hd":false},"susanexpectcare.com":{"nom":"VOE","pub":2,"hd":false},"sendvid.com":{"nom":"Sendvid","pub":0,"hd":false,"mort":true},"sibnet.ru":{"nom":"Sibnet","pub":0,"hd":false,"mort":true},"uqload.vc":{"nom":"Uqload","pub":1,"hd":true},"oneupload.to":{"nom":"OneUpload","pub":2,"hd":false,"mort":true},"vk.com":{"nom":"VK","pub":0,"hd":true},"vkvideo.ru":{"nom":"VK","pub":0,"hd":true},"dailymotion.com":{"nom":"Dailymotion","pub":0,"hd":true},"youtube.com":{"nom":"YouTube","pub":0,"hd":true},"minochinos.com":{"nom":"Earnvids","pub":1,"hd":true},"embed4me.com":{"nom":"Embed4me","pub":2,"hd":true,"mort":true},"player4me.com":{"nom":"Embed4me","pub":2,"hd":true,"mort":true},"4meplayer.com":{"nom":"Embed4me","pub":2,"hd":true,"mort":true},"drive.google.com":{"nom":"Google Drive"},"ok.ru":{"nom":"OK.ru"},"yourupload.com":{"nom":"YourUpload"},"uptostream.com":{"nom":"Uptostream"},"myvi.top":{"nom":"MyVi","pub":0,"hd":false,"mort":true},"player.vimeo.com":{"nom":"Vimeo"},"playtube.ws":{"nom":"Playtube"},"anime-sama.fr":{"nom":"Anime-Sama"},"animationdigitalnetwork.fr":{"nom":"ADN"}};
+var lecteursHS = []; // vidéos supprimées : maintenant dans epsMeta (contenu_anime.php, 12/11/2026)
+var liensHS = [];
+</script>
+
+<!-- Choix de l'épisode et du lecteur -->
+<div class="ct-barre">
+	<label class="ct-champ" title="Double-clic (ou appui long sur téléphone) pour taper directement un numéro">
+		<span class="ct-etiquette">Épisode</span>
+		<select ontouchstart="handleTouchStart(event);" ondblclick="createInputField();" onchange="selectEpisode();" id="selectEpisodes" class="scrollBarStyled"></select>
+	</label>
+	<label class="ct-champ">
+		<span class="ct-etiquette">Lecteur</span>
+		<select onchange="selectLecteur();" id="selectLecteurs" class="scrollBarStyled"></select>
+	</label>
+	<span class="ct-lecteur-infos" id="ctLecteurInfos"></span>
+	<a id="printLastEpisode" class="ct-reprise"><b>Reprise :</b> <i id="savedEpisodeId"></i></a>
+	<button type="button" class="ct-bouton ct-cinema-btn" id="ctCinema" title="Mode cinéma (touche C)">
+		<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/></svg>
+		<span>Cinéma</span>
+	</button>
+</div>
+
+<!-- Annonces -->
+<div class="ct-annonces">
+	<!-- Sibnet hors service : plus de bandeau pour tout le monde, message rouge à côté du lecteur Sibnet (js/contenu/lecteur.js), 12/11/2026 -->
+	<p class="ct-annonce ct-annonce-pub" id="ctAnnoncePub" hidden>
+		<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/></svg>
+		<span>Les pubs vous empêchent de regarder ? Utilisez le navigateur <a class="ct-lien-brave" href="https://brave.com/fr/download/" target="_blank" rel="noopener">Brave</a> ou l'extension <a class="ct-lien-ublock" href="https://ublockorigin.com/fr" target="_blank" rel="noopener">uBlock Origin</a>.</span>
+		<button type="button" class="ct-annonce-fermer" aria-label="Fermer ce message">&times;</button>
+	</p>
+</div>
+
+<!-- Navigation -->
+<div class="ct-nav ct-nav-video">
+	<button onclick="prevEp();" id="prevEpisode" class="ct-nav-btn" type="button" title="Épisode précédent (touche P)">
+		<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
+		<span>Précédent</span>
+	</button>
+	<div class="ct-nav-milieu">
+		<span id="ctEpisodeActuel" class="ct-nav-actuel"></span>
+		<button onclick="lastEp();" id="lastEpisode" class="ct-nav-dernier" type="button">Dernier épisode</button>
+		<a id="ctSaisonSuivante" class="ct-nav-saison" href="#" hidden></a>
+	</div>
+	<button onclick="nextEp();" id="nextEpisode" class="ct-nav-btn ct-nav-suivant" type="button" title="Épisode suivant (touche N)">
+		<span>Suivant</span>
+		<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+	</button>
+</div>
+
+<!-- Vidéo -->
+<div class="ct-lecteur">
+	<button type="button" class="ct-cinema-fermer" aria-label="Quitter le mode cinéma">&times;</button>
+	<iframe id="playerDF" src="" onload="this.onload=null;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+	<img id="msgErrorEp" class="hidden" src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/erreur_videos.jpg" alt="Épisode indisponible"/>
+</div>
+
+<!-- Tous les épisodes -->
+<section class="ct-episodes" hidden>
+	<h2 class="ct-h2">Épisodes <span class="ct-h2-detail" id="ctNbEpisodes"></span></h2>
+	<div id="ctGrille" class="ct-grille scrollBarStyled"></div>
+</section>
+
+	<script>
+	$(document).ready(function(){
+		// La liste des épisodes (episodes.js) peut arriver après ce moment chez certains visiteurs :
+		// avant, on cachait alors le lecteur pour de bon. On attend la fin du chargement avant de conclure.
+		function lancer(){
+			if(typeof eps1 === 'undefined'){$('#msgErrorEp').show();$('#playerDF').hide();return;}
+			resetListe();
+			finirListe(1);
+		}
+		if(typeof eps1 !== 'undefined' || document.readyState === 'complete') lancer();
+		else window.addEventListener('load', lancer);
+	});
+	</script>
+</div>
+<div id="blocBottom" class="flex flex-col items-center justify-center gap-4 mt-10">
+			<!-- <p class="text-sm text-white text-center font-medium opacity-50 pb-2">Cliquer sur une pub est le meilleur moyen de nous soutenir.</p> -->
+			
+			<div id="squBot" style="margin-top:5px;" class="ad-container">
+				<!-- <span class="ad-label">Publicité</span> -->
+				<div class="ad-content sm:inline-flex items-center justify-center pt-1">
+					<!-- <a href="https://korbo.fr/?utm_source=anime-sama&utm_medium=banniere&utm_campaign=liste-sq" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_liste_carre.png" alt="Korbo - Square liste" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
+					<!-- <div data-pub-suivi="a-zzz"><iframe class="pub-btag" src="/pub/cadre-btag.html?h=a-zzz&amp;z=7809940&amp;t=300x250" width="300" height="250" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:300px;height:250px;max-width:none"></iframe></div> -->
+					<!-- <a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_square.jpg" alt="Eneba - Jeux moins chers" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
+					<!-- <div class="pub-ordi"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div> -->
+					<!-- <div class="pub-ordi"><div data-adcash-zone="8653002" data-taille="300x250"></div></div> -->
+					<!-- Téléphone : nouvelle zone 300×250 -->
+					<!-- <div class="pub-tel"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div> -->
+					<!-- <div class="pub-tel"><div data-adcash-zone="12424246" data-taille="300x250"></div></div> -->
+				</div>
+			</div>
+
+			<div id="bannBot" class="ad-container">
+				<!-- <span class="ad-label">Publicité</span> -->
+					<!-- <a href="https://korbo.fr/jeux/animedle?utm_source=anime-sama&utm_medium=banniere&utm_campaign=animedle-lb" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_animedle_leaderboard.png" alt="Korbo - Leaderboard Animedle" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
+				<!-- <span class="ad-label mt-2">Publicité</span> -->
+					<!-- <a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_leaderboard.jpg" alt="Eneba - Jeux moins chers" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
+				<!-- <span class="ad-label mt-2">Publicité</span> -->
+					<!-- <iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe> -->
+				<!-- <span class="ad-label mt-2">Publicité</span> -->
+					<!-- <div class="ad-content flex items-center justify-center mt-2"><div data-adcash-zone="8653014"></div></div> -->
+					<!-- Ordinateur : leaderboard Onclicka 728×90 en plus (19/11/2026) ; replié si vide, ignoré si l'écran est trop étroit -->
+					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-ordi"><div data-onclicka-zone="6155199" data-taille="728x90"></div></div> -->
+					<!-- Téléphone : la 728×90 ne rentre pas, à la place une 300×100 -->
+					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424238" data-taille="300x100"></div></div> -->
+					<!-- Téléphone : 250×250 Adcash en plus (18/11/2026) -->
+					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424242" data-taille="250x250"></div></div> -->
+			</div>
+		</div>
+
+	</div>
+	
+	<!-- Bannière collée en bas de l'écran, téléphone et tablette uniquement (cachée à partir de lg) -->
+	<div id="pubCollee" class="lg:hidden" hidden>
+		<!-- <span class="pc-label">Publicité</span> -->
+		<button type="button" class="pc-fermer" aria-label="Fermer la publicité">&times;</button>
+		<div class="pc-contenu">
+			<!-- <iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe> -->
+			<!-- <div class="pc-adcash" data-adcash-zone="12424250" data-taille="468x60" data-ajuster></div>-->
+			<!--<a class="pc-repli" href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank" rel="sponsored noopener"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_leaderboard.jpg" alt="Eneba - Jeux moins chers" width="728" height="90"></a>-->
+		</div>
+	</div>
+	<script>
+	/* Bannières « Download » dans une iframe isolée (12/11/2026) : posé dans la page, leur script cachait
+	   le lecteur vidéo. Une 728×90 plus large que la place dispo est réduite (transform), pas coupée. */
+	(function () {
+		function ajuster() {
+			var l = document.querySelectorAll('iframe.pub-btag');
+			for (var i = 0; i < l.length; i++) {
+				var f = l[i], w = +f.getAttribute('width'), h = +f.getAttribute('height');
+				var parent = f.parentNode, dispo = Math.min(parent.clientWidth || w, window.innerWidth - 16);
+				var e = dispo > 0 && dispo < w ? dispo / w : 1;
+				f.style.transform = e < 1 ? 'scale(' + e + ')' : '';
+				f.style.transformOrigin = '0 0';
+				f.style.margin = e < 1 ? '0' : '0 auto';
+				if (e < 1) {
+					var boite = f.parentNode.classList.contains('pub-btag-boite') ? f.parentNode : null;
+					if (!boite) { boite = document.createElement('div'); boite.className = 'pub-btag-boite'; f.parentNode.insertBefore(boite, f); boite.appendChild(f); }
+					boite.style.cssText = 'width:' + Math.floor(w * e) + 'px;height:' + Math.floor(h * e) + 'px;overflow:hidden;margin:0 auto';
+				}
+			}
+		}
+		ajuster();
+		window.addEventListener('resize', ajuster);
+	})();
+	</script>
+	<!--
+	<script>
+	(function () {
+		var b = document.getElementById('pubCollee');
+		if (!b || window.innerWidth >= 1024) return;
+		try { if (sessionStorage.getItem('pc-ferme')) return; } catch (e) {}
+		b.hidden = false;
+		document.body.classList.add('pc-on');
+		var ac = b.querySelector('.pc-adcash');
+		if (ac) ac.addEventListener('pub-remplie', function (e) {
+			if (e.detail) b.classList.add('pc-ac-ok');   // pub Adcash là : on retire Eneba
+		});
+		b.querySelector('.pc-fermer').addEventListener('click', function () {
+			b.remove();
+			document.body.classList.remove('pc-on');
+			try { sessionStorage.setItem('pc-ferme', '1'); } catch (e) {}
+		});
+	})();
+	</script>
+	-->
+
+	<div id="sousBlocRight" style="margin-top: 600px; margin-left: 30px;" class="hidden lg:block">
+		<div id="bannRight" class="ad-container">
+			<!-- <span class="ad-label">Publicité</span> -->
+			<!-- <a href="https://korbo.fr/jeux/blind-test?utm_source=anime-sama&utm_medium=banniere&utm_campaign=blindtest-sky" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_blindtest_skyscraper.png" alt="Korbo - Skyscraper Blindtest" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
+			<!-- <div class="ad-content"><div data-onclicka-zone="6155198" data-taille="160x600"></div></div> -->
+			<!-- <div class="ad-content"><div data-adcash-zone="8653006" data-taille="160x600"></div></div> -->
+			<!--<a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_skyscraper.jpg" alt="Eneba - Jeux moins chers" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>-->
+		</div>
+	</div>
+
+	
+</div>
+
+		<script>
+		$(document).ready(function(){
+			/*
+			resetListe(); toujours au debut en premier
+			creerListe(debut, fin);newSP(special); on en met autant qu'on veut
+			creerListe(debut, fin);newSP(special); on en met autant qu'on veut
+			finirListe(debut de la fin);
+			*/
+			//finirListe() speciale pour derniere saison de One Piece
+			function finirListeOP(debut){
+				for (var i = debut; i <= (1088+(tailleEpisodes-epRetards)); i++){
+					var optEpisode = document.createElement('option');
+					optEpisode.text = "Episode " + i;
+					listeEpisodes.appendChild(optEpisode);
+				}
+				setCorrectEpisode();
+			}
+			/////////////////////////////////////////////////////////
+			
+			//$("#messagePage").html("L'épisode 1146 est reporté au 19 octobre.");
+			/*resetListe();
+			creerListe(1089, 1092);newSPF("EggHead SP 1");
+			creerListe(1093, 1100);newSPF("EggHead SP 2");
+			creerListe(1101, 1108);newSPF("EggHead SP 3");
+			creerListe(1109, 1116);newSPF("EggHead SP 4");
+			creerListe(1117, 1120);newSPF("EggHead SP 5");
+			creerListe(1121, 1128);newSPF("EggHead SP 6");
+			creerListe(1129, 1133);newSPF("EggHead SP 7");
+			finirListeOP(1134);*/
+			resetListe();
+			creerListe(1089, 1155);
+		});
+		</script>
+	
+	<script>window.__CF$cv$params={r:'a633795dbc593cc1',t:'MTc5NjE0MjYwMQ==',u:'01a2327116ea7687a7f175d4fa964105',ut:'VLuCA4Mp.iOPelLBkacFjlWhRwrpJUY4id.SsTR9OCs-1796142601-1.2.1.1-yIZIPrkhA9tCBAv4N.Oq2kP9O.idSenKpkMxLZ3Ch1Y4qTi6h2zp_SMtn4nCkkVdjWFV1Vt5a.mYsk78UmgzKLxDtqPE1kNzNk9mytn.0O0',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a633795dbc593cc1',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script></body>
+
+	<footer>
+		<footer class="asn-footer" role="contentinfo" aria-label="Pied de page site">
+  <div class="container">
+    <!-- Colonne 1 : Qui sommes-nous -->
+    <div class="col-about">
+      <h4>Qui sommes-nous</h4>
+      <p>Anime-Sama est un site de catalogue et de référencement d'animation APAC. Navigation optimisée, publicités réduites et fiches organisées pour faciliter vos recherches.</p>
+      <p class="legal">Anime-Sama n'héberge pas les vidéos. Pour toute réclamation liée au droit d'auteur, consultez la page DMCA ou contactez la plateforme d'hébergement concernée.</p>
+    </div>
+
+    <!-- Colonne 2 : Liens utiles -->
+    <div class="col-links">
+      <h4>Liens utiles</h4>
+      <ul class="links" aria-label="Liens utiles">
+        <li><a href="/catalogue">Catalogue</a></li>
+        <li><a href="/planning">Planning des sorties</a></li>
+        <li><a href="/aide">Centre d'aide</a></li>
+        <li><a href="/aide/#dmca">DMCA & signalements</a></li>
+        <li><a href="/profil">Mon profil</a></li>
+      </ul>
+    </div>
+
+    <!-- Colonne 3 : Soutien -->
+    <div class="col-support">
+      <h4>Soutenir les causes</h4>
+
+      <ul class="links" aria-label="Soutien les causes">
+        <li>
+          <a href="https://www.paypal.com/donate/?hosted_button_id=3FBNLMGT3JAJ2" target="_blank" rel="noopener">
+            <img class="flag" loading="lazy" src="https://flagcdn.com/w40/ps.png" alt="Drapeau Palestine">
+            <span>Palestine</span>
+          </a>
+        </li>
+
+        <li>
+          <a href="https://life-ong.org/en-us/urgence-soudan" target="_blank" rel="noopener">
+            <img class="flag" loading="lazy" src="https://flagcdn.com/w40/sd.png" alt="Drapeau Soudan">
+            <span>Soudan</span>
+          </a>
+        </li>
+
+        <li>
+          <a href="https://soutenir.msf.fr/faire-un-don/~mon-don?ns_ira_cr_arg=IyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMy8U8gFXy%2BvsdzSPrRo%2Fs2RMylPSbGlljZY1f0RudDLg%3D%3D&_cv=1" target="_blank" rel="noopener">
+            <img class="flag" loading="lazy" src="https://flagcdn.com/w40/cd.png" alt="Drapeau RDC">
+            <span>RDC</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="container bottom">
+    <div class="brand-inline" style="align-items:center;">
+      <img class="logo-mobile" loading="lazy" src="/img/opti/logo.webp" alt="Logo Anime-Sama mini">
+      <div>
+        <span class="copyright" style="color:#8ea8bb; font-weight:700;">© 2026 Anime-Sama</span>
+        <div class="reserved" style="color:#6f8899;">Tous droits réservés</div>
+      </div>
+    </div>
+
+    <!-- Choix du fond d'écran (mémorisé dans le navigateur du visiteur) -->
+    <div class="fond-picker" role="group" aria-label="Fond d'écran du site">
+      <span>Fond d'écran</span>
+      <button type="button" data-fond="aurore" title="Aurore (par défaut)" aria-label="Aurore"></button>
+      <button type="button" data-fond="nuit" title="Bleu nuit" aria-label="Bleu nuit"></button>
+      <button type="button" data-fond="noir" title="Noir" aria-label="Noir"></button>
+      <button type="button" data-fond="anthracite" title="Anthracite" aria-label="Anthracite"></button>
+    </div>
+    <script>
+    (function () {
+      var boutons = document.querySelectorAll('.fond-picker button');
+      function marquerActif() {
+        var fond = document.documentElement.getAttribute('data-fond') || 'aurore';
+        boutons.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.fond === fond ? 'true' : 'false'); });
+      }
+      boutons.forEach(function (b) {
+        b.addEventListener('click', function () {
+          var fond = b.dataset.fond;
+          try {
+            if (fond === 'aurore') localStorage.removeItem('fondSite');
+            else localStorage.setItem('fondSite', fond);
+          } catch (e) {}
+          if (fond === 'aurore') document.documentElement.removeAttribute('data-fond');
+          else document.documentElement.setAttribute('data-fond', fond);
+          marquerActif();
+        });
+      });
+      marquerActif();
+    })();
+    </script>
+
+    <div>
+
+    <nav aria-label="Discord">
+        <a href="https://discord.gg/mKbYYbmxY8" aria-label="Discord" target="_blank" rel="noopener" title="Discord" class="social-link">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" class="bi bi-discord" viewBox="0 0 16 16">
+              <path d="M13.545 2.907a13.2 13.2 0 0 0-3.257-1.011.05.05 0 0 0-.052.025c-.141.25-.297.577-.406.833a12.2 12.2 0 0 0-3.658 0 8 8 0 0 0-.412-.833.05.05 0 0 0-.052-.025c-1.125.194-2.22.534-3.257 1.011a.04.04 0 0 0-.021.018C.356 6.024-.213 9.047.066 12.032q.003.022.021.037a13.3 13.3 0 0 0 3.995 2.02.05.05 0 0 0 .056-.019q.463-.63.818-1.329a.05.05 0 0 0-.01-.059l-.018-.011a9 9 0 0 1-1.248-.595.05.05 0 0 1-.02-.066l.015-.019q.127-.095.248-.195a.05.05 0 0 1 .051-.007c2.619 1.196 5.454 1.196 8.041 0a.05.05 0 0 1 .053.007q.121.1.248.195a.05.05 0 0 1-.004.085 8 8 0 0 1-1.249.594.05.05 0 0 0-.03.03.05.05 0 0 0 .003.041c.24.465.515.909.817 1.329a.05.05 0 0 0 .056.019 13.2 13.2 0 0 0 4.001-2.02.05.05 0 0 0 .021-.037c.334-3.451-.559-6.449-2.366-9.106a.03.03 0 0 0-.02-.019m-8.198 7.307c-.789 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.45.73 1.438 1.613 0 .888-.637 1.612-1.438 1.612m5.316 0c-.788 0-1.438-.724-1.438-1.612s.637-1.613 1.438-1.613c.807 0 1.451.73 1.438 1.613 0 .888-.631 1.612-1.438 1.612"/>
+          </svg>
+          <span>Discord</span>
+        </a>
+      </nav>
+      
+      <nav aria-label="Appli">
+        <a href="/application/" class="social-link appli-pied" data-installer-appli="" title="Ajouter Anime-Sama sur l'écran d'accueil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+          <span>Raccourci comme une appli</span>
+        </a>
+      </nav>
+
+      <!--
+      <nav aria-label="Réseau social X">
+        <a href="https://x.com/Anime_samaFR" aria-label="X" target="_blank" rel="noopener" title="X" class="social-link">
+          <svg viewBox="0 0 1200 1227" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true">
+            <path d="M714.163 519.284L1160.89 0H1055.03L667.137 450.887L357.328 0H0L468.492 681.821L0 1226.37H105.866L515.491 750.218L842.672 1226.37H1200L714.137 519.284H714.163ZM569.165 687.828L521.697 619.934L144.011 79.6944H306.615L611.412 515.685L658.88 583.579L1055.08 1150.3H892.476L569.165 687.854V687.828Z"/>
+          </svg>
+          <span>@Anime_samaFR</span>
+        </a>
+      </nav>
+      -->
+
+
+    </div>
+  </div>
+</footer>
+	</footer>
+
+</html>
