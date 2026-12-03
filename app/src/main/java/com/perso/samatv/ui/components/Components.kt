@@ -1,5 +1,6 @@
 package com.perso.samatv.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -96,9 +98,25 @@ private fun focusScale(focused: Boolean, pressed: Boolean, focusedScale: Float):
             focused -> focusedScale
             else -> 1f
         },
+        animationSpec = FocusZoomMotion,
         label = "focusScale",
     )
     return scale
+}
+
+/** White outline and soft shadow fading in around focused artwork. */
+@Composable
+private fun Modifier.focusFrame(focused: Boolean, scale: Float): Modifier {
+    val outline by animateFloatAsState(if (focused) 1f else 0f, FocusFadeMotion, label = "outline")
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .shadow(elevation = (18 * outline).dp, shape = CardShape, clip = false)
+        .clip(CardShape)
+        .background(CardSurface)
+        .border(3.dp, Color.White.copy(alpha = outline), CardShape)
 }
 
 @Composable
@@ -131,12 +149,16 @@ fun PillButton(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val background = when {
-        focused -> Accent
-        primary -> Color.White
-        else -> Color.White.copy(alpha = 0.2f)
-    }
-    val content = if (primary && !focused) Color.Black else Color.White
+    val background by animateColorAsState(
+        when {
+            focused -> Accent
+            primary -> Color.White
+            else -> Color.White.copy(alpha = 0.2f)
+        },
+        FocusColorMotion,
+        label = "buttonBackground",
+    )
+    val content by animateColorAsState(if (primary && !focused) Color.Black else Color.White, FocusColorMotion, label = "buttonContent")
     val scale = focusScale(focused, pressed, 1.06f)
     Row(
         modifier
@@ -166,10 +188,21 @@ fun SelectPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
     val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(50)
     val scale = focusScale(focused, pressed, 1.08f)
+    val background by animateColorAsState(
+        when {
+            selected -> Color.White
+            focused -> Color.White.copy(alpha = 0.3f)
+            else -> Color.White.copy(alpha = 0.1f)
+        },
+        FocusColorMotion,
+        label = "pillBackground",
+    )
+    val outline by animateFloatAsState(if (focused) 1f else 0f, FocusFadeMotion, label = "pillOutline")
+    val textColor by animateColorAsState(if (selected) Color.Black else Color.White, FocusColorMotion, label = "pillText")
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = if (selected) Color.Black else Color.White,
+        color = textColor,
         maxLines = 1,
         modifier = modifier
             .graphicsLayer {
@@ -177,14 +210,8 @@ fun SelectPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
                 scaleY = scale
             }
             .clip(shape)
-            .background(
-                when {
-                    selected -> Color.White
-                    focused -> Color.White.copy(alpha = 0.3f)
-                    else -> Color.White.copy(alpha = 0.1f)
-                }
-            )
-            .then(if (focused) Modifier.border(2.dp, Accent, shape) else Modifier)
+            .background(background)
+            .border(2.dp, Accent.copy(alpha = outline), shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     )
@@ -227,13 +254,7 @@ fun MediaCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CardShape)
-                .background(CardSurface)
-                .then(if (focused) Modifier.border(3.dp, Color.White, CardShape) else Modifier)
+                .focusFrame(focused, scale)
         ) {
             AsyncImage(
                 model = imageUrl,
@@ -252,10 +273,11 @@ fun MediaCard(
             }
         }
         Spacer(Modifier.height(8.dp))
+        val titleColor by animateColorAsState(if (focused) Color.White else Color.White.copy(alpha = 0.75f), FocusColorMotion, label = "title")
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,
-            color = if (focused) Color.White else Color.White.copy(alpha = 0.88f),
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -294,13 +316,7 @@ fun EpisodeCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CardShape)
-                .background(CardSurface)
-                .then(if (focused) Modifier.border(3.dp, Color.White, CardShape) else Modifier)
+                .focusFrame(focused, scale)
         ) {
             AsyncImage(
                 model = imageUrl,
@@ -372,12 +388,14 @@ fun <T> ContentRow(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = ScreenPadding, bottom = 4.dp),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.focusRestorer(),
-        ) {
-            items(items) { card(it, Modifier.width(cardWidth)) }
+        SmoothRowScroll {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.focusRestorer(),
+            ) {
+                items(items) { card(it, Modifier.width(cardWidth)) }
+            }
         }
     }
 }

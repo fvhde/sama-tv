@@ -188,7 +188,8 @@ private fun PeerRow(peer: Peer) {
     val (color, status) = when {
         !peer.reachable -> TextSecondary to "Hors ligne (appli fermée ou autre Wi-Fi)"
         peer.otherCode -> Accent to "Pas associé : entrez son code ci-dessus"
-        peer.lastSync > 0 -> Green to "Synchronisé ${DateUtils.getRelativeTimeSpanString(peer.lastSync)}"
+        peer.lastSync > 0 -> Green to "Synchronisé " + if (System.currentTimeMillis() - peer.lastSync < 60_000) "à l'instant"
+            else DateUtils.getRelativeTimeSpanString(peer.lastSync).toString().replaceFirstChar { it.lowercase() }
         else -> TextSecondary to "Connexion…"
     }
     Row(

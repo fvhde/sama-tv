@@ -1,6 +1,8 @@
 package com.perso.samatv.ui.home
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +78,7 @@ import com.perso.samatv.player.formatTime
 import com.perso.samatv.player.toPlayRequest
 import com.perso.samatv.ui.components.CenterMessage
 import com.perso.samatv.ui.components.ContentRow
+import com.perso.samatv.ui.components.FocusColorMotion
 import com.perso.samatv.ui.components.Load
 import com.perso.samatv.ui.components.LoadingScreen
 import com.perso.samatv.ui.components.Logo
@@ -156,13 +160,17 @@ private fun HomeContent(
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val compact = screenHeight < 500
     val heroHeight = if (compact) screenHeight.dp else (screenHeight * 0.8f).dp
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            Box {
+            // Back on the billboard or the top bar: show the whole billboard again.
+            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
                 if (data.hero.isNotEmpty()) {
                     Billboard(
                         slides = data.hero,
@@ -246,14 +254,16 @@ private fun TopBar(onOpenSearch: () -> Unit, onOpenSync: () -> Unit) {
 private fun NavLink(text: String, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val background by animateColorAsState(if (focused) Color.White.copy(alpha = 0.2f) else Color.Transparent, FocusColorMotion, label = "nav")
+    val textColor by animateColorAsState(if (selected || focused) Color.White else TextSecondary, FocusColorMotion, label = "navText")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text,
             style = MaterialTheme.typography.titleMedium,
-            color = if (selected || focused) Color.White else TextSecondary,
+            color = textColor,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .background(if (focused) Color.White.copy(alpha = 0.2f) else Color.Transparent)
+                .background(background)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
@@ -270,11 +280,12 @@ private fun NavLink(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun NavIcon(icon: ImageVector, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val background by animateColorAsState(if (focused) Accent else Color.White.copy(alpha = 0.12f), FocusColorMotion, label = "navIcon")
     Box(
         Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(if (focused) Accent else Color.White.copy(alpha = 0.12f))
+            .background(background)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -348,7 +359,7 @@ private fun Billboard(
                 .padding(start = ScreenPadding, bottom = if (compact) 16.dp else 28.dp)
                 .fillMaxWidth(0.5f),
         ) {
-            Crossfade(targetState = slide, label = "billboard") { s ->
+            Crossfade(targetState = slide, animationSpec = tween(450), label = "billboard") { s ->
                 Column(Modifier.animateContentSize()) {
                     Text(
                         "À L'AFFICHE",

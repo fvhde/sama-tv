@@ -71,6 +71,7 @@ import com.perso.samatv.ui.components.ScreenPadding
 import com.perso.samatv.ui.components.cardWidth
 import com.perso.samatv.ui.components.isCompactHeight
 import com.perso.samatv.ui.components.SelectPill
+import com.perso.samatv.ui.components.SmoothRowScroll
 import com.perso.samatv.ui.components.Spinner
 import com.perso.samatv.ui.theme.Accent
 import com.perso.samatv.ui.theme.Background
@@ -332,7 +333,7 @@ private fun DetailsContent(
             } else {
                 item {
                     // Language switch, then the seasons, on one row.
-                    LazyRow(
+                    SmoothRowScroll { LazyRow(
                         contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -347,7 +348,7 @@ private fun DetailsContent(
                         itemsIndexed(details.seasons) { i, s ->
                             SelectPill(s.name, selected = i == state.seasonIndex, onClick = { vm.selectSeason(i) })
                         }
-                    }
+                    } }
                 }
                 item {
                     val count = (state.episodes as? Load.Ready)?.value?.labels?.size
@@ -414,7 +415,7 @@ private fun EpisodesRow(
                 return
             }
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex.coerceAtMost(eps.labels.lastIndex).coerceAtLeast(0))
-            LazyRow(
+            SmoothRowScroll { LazyRow(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -440,7 +441,7 @@ private fun EpisodesRow(
                         modifier = Modifier.width(cardWidth(4.6f)),
                     )
                 }
-            }
+            } }
         }
     }
 }

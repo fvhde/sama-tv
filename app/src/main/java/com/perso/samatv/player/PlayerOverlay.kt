@@ -1,5 +1,9 @@
 package com.perso.samatv.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,15 +44,23 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.perso.samatv.ui.components.Spinner
 import com.perso.samatv.ui.theme.Accent
 
 class PlayerUiState {
     var title by mutableStateOf("")
     var subtitle by mutableStateOf("")
+    /** Loading screen: the episode's picture (or the show's), "SAISON 1 · EPISODE 12", the episode title. */
+    var backdropUrl by mutableStateOf<String?>(null)
+    var episodeTag by mutableStateOf("")
+    var episodeTitle by mutableStateOf<String?>(null)
     var players by mutableStateOf<List<String>>(emptyList())
     var playerIndex by mutableIntStateOf(0)
     var status by mutableStateOf<String?>("Chargement…")
@@ -101,7 +113,14 @@ interface PlayerActions {
 fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
         val busy = ui.status != null || ui.error != null
-        if (busy && ui.hideBackground) Box(Modifier.fillMaxSize().background(Color.Black))
+        // Fades out over the video once it starts.
+        AnimatedVisibility(
+            visible = busy && ui.hideBackground,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(600)),
+        ) {
+            LoadingScene(ui)
+        }
         // Touch (phones): a tap shows/hides the controls, a double tap on either half seeks.
         // While the page behind is shown on purpose, touches go through to it instead.
         if (!ui.menuOpen && (!busy || ui.hideBackground)) {
@@ -118,7 +137,8 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
                     }
             )
         }
-        if (busy) StatusCard(ui, Modifier.align(Alignment.Center))
+        // "Afficher la page" (debugging a host): a small card over the page instead.
+        if (busy && !ui.hideBackground) StatusCard(ui, Modifier.align(Alignment.Center))
         if (!busy && !ui.menuOpen && (ui.controlsVisible || ui.paused)) ControlsBar(ui, actions, Modifier.align(Alignment.BottomCenter))
         ui.toast?.let { Toast(it, Modifier.align(Alignment.TopCenter)) }
         if (ui.upNextIn != null && !ui.menuOpen) {
@@ -131,6 +151,57 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
             )
         }
         if (ui.menuOpen) PlayerMenu(ui, actions, Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+/** Netflix-style loading screen: the episode's picture, darkened, with its number and title. */
+@Composable
+private fun LoadingScene(ui: PlayerUiState) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AsyncImage(
+            model = ui.backdropUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.55f,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.horizontalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent))
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black)))
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 48.dp, bottom = 44.dp, end = 48.dp)
+                .fillMaxWidth(0.6f),
+        ) {
+            Text(ui.title, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f))
+            Text(ui.episodeTag, style = MaterialTheme.typography.labelLarge, color = Accent, letterSpacing = 2.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                ui.episodeTitle ?: ui.subtitle.substringAfterLast(" · "),
+                style = MaterialTheme.typography.displaySmall,
+                color = Color.White,
+                maxLines = 2,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ui.error == null) {
+                    Spinner(size = 22.dp)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Text(
+                    ui.error ?: ui.status.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (ui.error != null) Accent else Color.White.copy(alpha = 0.75f),
+                )
+            }
+            ui.players.getOrNull(ui.playerIndex)?.let {
+                Text("Lecteur : $it · ▼ menu", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.4f))
+            }
+        }
     }
 }
 

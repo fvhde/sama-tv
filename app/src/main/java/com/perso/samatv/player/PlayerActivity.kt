@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -48,19 +49,24 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.perso.samatv.Services
 import com.perso.samatv.data.Http
+import com.perso.samatv.data.EpisodeArt
 import com.perso.samatv.data.SeasonEpisodes
+import com.perso.samatv.data.episodeNumber
 import com.perso.samatv.data.SkipTimes
 import com.perso.samatv.data.WatchEntry
 import com.perso.samatv.ui.goImmersive
 import com.perso.samatv.ui.theme.SamaTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Request
 import java.io.ByteArrayInputStream
 import kotlin.coroutines.resume
 
@@ -129,6 +135,23 @@ class PlayerActivity : ComponentActivity() {
     private var introSkipped = false
     /** The user chose to watch the credits: no "next episode" popup until the video ends. */
     private var creditsDismissed = false
+
+    /** The next episode's stream, found in the background while this one played (see [prefetchNext]). */
+    private class Prefetched(
+        val episodeIndex: Int,
+        val playerIndex: Int,
+        val embedUrl: String,
+        val referer: String,
+        val stream: MediaCandidate,
+        val foundAt: Long,
+    )
+    private var prefetched: Prefetched? = null
+    /** Pictures and titles of the season's episodes, for the loading screen. */
+    private var episodeArt: Map<Int, EpisodeArt> = emptyMap()
+    private var prefetchJob: Job? = null
+    private var nextPrefetchRequested = false
+    /** True while the hidden WebView looks for the next episode's stream. */
+    @Volatile private var prefetching = false
 
     private var resolveJob: Job? = null
     private var watchdogJob: Job? = null
@@ -247,6 +270,8 @@ class PlayerActivity : ComponentActivity() {
         resumeAt = request.startSec
         ui.title = request.title
         ui.subtitle = request.seasonName
+        ui.episodeTag = request.seasonName.uppercase()
+        ui.backdropUrl = showBackdrop()
 
         webView = WebView(this).also(::configureWebView)
         playerView = PlayerView(this).apply {
@@ -285,6 +310,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        cancelPrefetch()
         resolveJob?.cancel()
         watchdogJob?.cancel()
         progressJob?.cancel()
@@ -319,7 +345,23 @@ class PlayerActivity : ComponentActivity() {
             episodes = eps
             ui.players = eps.players
             startEpisode()
+            episodeArt = runCatching {
+                Services.episodeArt.find(request.title, request.slug, request.seasonPath, eps.labels)
+            }.getOrDefault(emptyMap())
+            updateEpisodeHeader()
         }
+    }
+
+    /** The show's large artwork (1280×720), sharper than the card picture in [PlayRequest.imageUrl]. */
+    private fun showBackdrop() = "https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/${request.slug}.jpg"
+
+    private fun updateEpisodeHeader() {
+        val eps = episodes ?: return
+        val label = eps.labels[episodeIndex]
+        val art = episodeNumber(label)?.let(episodeArt::get)
+        ui.episodeTag = "${request.seasonName} · $label".uppercase()
+        ui.episodeTitle = art?.title
+        ui.backdropUrl = art?.imageUrl ?: showBackdrop()
     }
 
     private fun jumpTo(index: Int) {
@@ -335,12 +377,19 @@ class PlayerActivity : ComponentActivity() {
 
     private fun startEpisode() {
         val eps = episodes ?: return
+        cancelPrefetch()
         resolveJob?.cancel()
         watchdogJob?.cancel()
         upNextJob?.cancel()
         stopNative()
         episodeIndex = episodeIndex.coerceIn(0, eps.labels.lastIndex)
         playerIndex = playerIndex.coerceIn(0, maxOf(0, eps.players.lastIndex))
+        val ready = prefetched?.takeIf {
+            it.episodeIndex == episodeIndex && it.playerIndex == playerIndex && !forceWeb &&
+                SystemClock.elapsedRealtime() - it.foundAt < PREFETCH_MAX_AGE_MS
+        }
+        prefetched = null
+        nextPrefetchRequested = false
         playing = false
         position = 0.0
         duration = 0.0
@@ -351,6 +400,7 @@ class PlayerActivity : ComponentActivity() {
         ui.skipIntroLabel = null
 
         ui.subtitle = "${request.seasonName} · ${eps.labels[episodeIndex]}"
+        updateEpisodeHeader()
         ui.playerIndex = playerIndex
         ui.hasNext = episodeIndex < eps.labels.lastIndex
         ui.hasPrevious = episodeIndex > 0
@@ -362,6 +412,15 @@ class PlayerActivity : ComponentActivity() {
         ui.status = "Ouverture de la page de l'épisode…"
         ui.hideBackground = true
 
+        if (ready != null) {
+            // Found while the previous episode played: skip the pages, start the stream now.
+            Log.i(TAG, "Episode ${episodeIndex + 1}: using the stream found in advance")
+            embedUrl = ready.embedUrl
+            embedReferer = ready.referer
+            startNative(ready.stream)
+            return
+        }
+
         phase = Phase.RESOLVING
         navigationHost = Uri.parse(eps.seasonUrl).host
         webView.loadUrl(eps.seasonUrl)
@@ -369,29 +428,99 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private suspend fun resolveEmbed(seasonUrl: String) {
+        val embed = resolveEmbedUrl(episodeIndex, playerIndex) { ui.status = "Récupération de la vidéo…" }
+        if (embed != null) openEmbed(embed, seasonUrl) else showError("Le lecteur n'a pas répondu. Essayez-en un autre.")
+    }
+
+    /** Drives the season page loaded in the WebView until its player iframe has the video host's URL. */
+    private suspend fun resolveEmbedUrl(episode: Int, player: Int, onSelected: () -> Unit = {}): String? {
         val deadline = SystemClock.elapsedRealtime() + RESOLVE_TIMEOUT_MS
         var candidate: String? = null
         while (SystemClock.elapsedRealtime() < deadline) {
-            delay(700)
-            val result = evaluate(PlayerScripts.resolve(episodeIndex, playerIndex)) ?: continue
+            delay(POLL_MS)
+            val result = evaluate(PlayerScripts.resolve(episode, player)) ?: continue
             when {
                 result.startsWith("src:") -> {
                     val src = result.removePrefix("src:")
                     // Same URL on two consecutive polls: the page is done switching.
-                    if (src == candidate) {
-                        openEmbed(src, seasonUrl)
-                        return
-                    }
+                    if (src == candidate) return src
                     candidate = src
                 }
                 result == "selected" -> {
                     candidate = null
-                    ui.status = "Récupération de la vidéo…"
+                    onSelected()
                 }
                 else -> candidate = null
             }
         }
-        showError("Le lecteur n'a pas répondu. Essayez-en un autre.")
+        return null
+    }
+
+    /**
+     * While the native player plays, the WebView is free: use it to find the next episode's stream
+     * now (muted, hidden), so "Épisode suivant" can start it without the slow page steps.
+     */
+    private fun prefetchNext() {
+        val eps = episodes ?: return
+        nextPrefetchRequested = true
+        val target = episodeIndex + 1
+        val player = playerIndex
+        prefetchJob = lifecycleScope.launch {
+            prefetching = true
+            Log.i(TAG, "Episode ${target + 1}: looking for its stream in advance")
+            try {
+                hlsCandidate = null
+                videoSrcCandidate = null
+                navigationHost = Uri.parse(eps.seasonUrl).host
+                webView.loadUrl(eps.seasonUrl)
+                val embed = resolveEmbedUrl(target, player) ?: return@launch
+                navigationHost = Uri.parse(embed).host
+                webView.loadUrl(embed, mapOf("Referer" to eps.seasonUrl))
+                val deadline = SystemClock.elapsedRealtime() + PREFETCH_SNIFF_TIMEOUT_MS
+                var nextTap = SystemClock.elapsedRealtime() + 5_000
+                var stream: MediaCandidate? = null
+                while (stream == null && SystemClock.elapsedRealtime() < deadline) {
+                    delay(POLL_MS)
+                    stream = hlsCandidate ?: videoSrcCandidate
+                    if (stream == null && SystemClock.elapsedRealtime() > nextTap) {
+                        nextTap += 4_000
+                        webView.evaluateJavascript(PlayerScripts.mute(true) + PlayerScripts.controller(0.0), null)
+                        tap(webView)
+                    }
+                }
+                if (stream == null || !streamAnswers(stream)) {
+                    Log.i(TAG, "Episode ${target + 1}: no usable stream found in advance")
+                    return@launch
+                }
+                prefetched = Prefetched(target, player, embed, eps.seasonUrl, stream, SystemClock.elapsedRealtime())
+                Log.i(TAG, "Episode ${target + 1}: stream ready in advance")
+            } finally {
+                prefetching = false
+                // Close the hidden page, unless the WebView has been taken back meanwhile.
+                if (phase == Phase.NATIVE) {
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                }
+            }
+        }
+    }
+
+    private fun cancelPrefetch() {
+        prefetchJob?.cancel()
+        prefetchJob = null
+        prefetching = false
+    }
+
+    /** Checks the stream still answers (links expire) and warms up the connection to its server. */
+    private suspend fun streamAnswers(stream: MediaCandidate): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url(stream.url)
+                .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
+                .apply { if (!isHls(stream.url)) header("Range", "bytes=0-0") }
+                .build()
+            mediaClient.newCall(request).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
     }
 
     private fun openEmbed(url: String, referer: String) {
@@ -419,7 +548,14 @@ class PlayerActivity : ComponentActivity() {
         var hops = 0
         var taps = 0
         while (phase == Phase.SNIFFING || (phase == Phase.WEB && !playing)) {
-            delay(1000)
+            // Look for the stream often; poke the page about once a second.
+            repeat(3) {
+                delay(POLL_MS)
+                if (phase == Phase.SNIFFING) (hlsCandidate ?: videoSrcCandidate)?.let {
+                    startNative(it)
+                    return
+                }
+            }
             if (phase == Phase.SNIFFING) {
                 val stream = hlsCandidate ?: videoSrcCandidate
                 if (stream != null) {
@@ -516,6 +652,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Falls back to the host's own web player, reloading its page if it was closed. */
     private fun switchToWeb(reload: Boolean) {
+        cancelPrefetch()
         stopNative()
         phase = Phase.WEB
         playing = false
@@ -558,7 +695,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun onWebVideoSource(url: String) {
-        if (phase != Phase.SNIFFING || videoSrcCandidate != null) return
+        if ((phase != Phase.SNIFFING && !prefetching) || videoSrcCandidate != null) return
         videoSrcCandidate = MediaCandidate(url, mediaHeaders(emptyMap()))
     }
 
@@ -574,6 +711,9 @@ class PlayerActivity : ComponentActivity() {
             // Nothing known about this episode: offer a plain jump during the first minutes.
             times == null || !times.found -> "Passer l'intro (+${FALLBACK_INTRO_SEC.toInt()} s)".takeIf { position in 10.0..FALLBACK_INTRO_WINDOW_SEC }
             else -> null
+        }
+        if (phase == Phase.NATIVE && ui.hasNext && !nextPrefetchRequested && duration - position < PREFETCH_BEFORE_END_SEC) {
+            prefetchNext()
         }
         val creditsStart = times?.credits?.start?.takeIf { it > duration / 2 } ?: (duration - FALLBACK_CREDITS_SEC)
         when {
@@ -809,7 +949,10 @@ class PlayerActivity : ComponentActivity() {
     /** A synthetic touch in the middle of the web player: starts players that wait for a click. */
     private fun tapCenter() {
         if (phase == Phase.NATIVE) return
-        val target = customView ?: webView
+        tap(customView ?: webView)
+    }
+
+    private fun tap(target: View) {
         val x = target.width / 2f
         val y = target.height / 2f
         val downTime = SystemClock.uptimeMillis()
@@ -885,7 +1028,7 @@ class PlayerActivity : ComponentActivity() {
                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
             // The first playlist the host page asks for is the master one, with all the qualities.
-            if (phase == Phase.SNIFFING && hlsCandidate == null && isHls(url.toString())) {
+            if ((phase == Phase.SNIFFING || prefetching) && hlsCandidate == null && isHls(url.toString())) {
                 hlsCandidate = MediaCandidate(url.toString(), mediaHeaders(request.requestHeaders))
             }
             return null
@@ -907,12 +1050,14 @@ class PlayerActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             pageUrl = url
             // Follow server redirects (e.g. a host moving to a new domain).
-            if (phase == Phase.SNIFFING || phase == Phase.WEB) navigationHost = Uri.parse(url).host ?: navigationHost
+            if (phase == Phase.SNIFFING || phase == Phase.WEB || prefetching) navigationHost = Uri.parse(url).host ?: navigationHost
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             if (phase == Phase.SNIFFING || phase == Phase.WEB) {
                 view.evaluateJavascript(PlayerScripts.mute(phase == Phase.SNIFFING) + PlayerScripts.controller(resumeAt), null)
+            } else if (prefetching && url != "about:blank") {
+                view.evaluateJavascript(PlayerScripts.mute(true) + PlayerScripts.controller(0.0), null)
             }
         }
 
@@ -969,7 +1114,15 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val TAG = "SamaPlayer"
         const val RESOLVE_TIMEOUT_MS = 30_000L
+        /** How often the pages are checked while an episode loads. */
+        const val POLL_MS = 400L
+        /** Start finding the next episode's stream this long before the end of the current one. */
+        const val PREFETCH_BEFORE_END_SEC = 240.0
+        const val PREFETCH_SNIFF_TIMEOUT_MS = 25_000L
+        /** Streaming links expire: a stream found in advance is only reused within this time. */
+        const val PREFETCH_MAX_AGE_MS = 15 * 60_000L
         const val PLAYBACK_TIMEOUT_MS = 40_000L
         const val SAVE_EVERY_MS = 10_000L
         const val CONTROLS_TIMEOUT_MS = 4_000L

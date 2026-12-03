@@ -4,6 +4,11 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.perso.samatv.player.PlayRequest
+import com.perso.samatv.ui.components.SmoothPageScroll
 import com.perso.samatv.ui.details.DetailsScreen
 import com.perso.samatv.ui.goImmersive
 import com.perso.samatv.ui.home.HomeScreen
@@ -31,7 +37,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SamaTheme {
                 Box(Modifier.fillMaxSize().background(Background)) {
-                    AppNavigation()
+                    SmoothPageScroll { AppNavigation() }
                 }
             }
         }
@@ -47,7 +53,15 @@ private fun AppNavigation() {
     val context = LocalContext.current
     val play: (PlayRequest) -> Unit = { context.startActivity(it.intent(context)) }
 
-    NavHost(navController = nav, startDestination = "home") {
+    NavHost(
+        navController = nav,
+        startDestination = "home",
+        // Pages fade into each other; a new page also grows in slightly.
+        enterTransition = { fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.97f) },
+        exitTransition = { fadeOut(tween(200)) },
+        popEnterTransition = { fadeIn(tween(280)) },
+        popExitTransition = { fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.97f) },
+    ) {
         composable("home") {
             HomeScreen(
                 onOpenDetails = { slug, season -> nav.navigate(detailsRoute(slug, season)) },
