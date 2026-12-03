@@ -1,0 +1,42 @@
+# Builds the app and publishes it as a GitHub release when a version tag is pushed:
+#   git tag v0.2.0 && git push origin v0.2.0
+# The installed apps find it through "Mise à jour disponible" and update themselves.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Signing key
+        run: echo "${{ secrets.SAMATV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/samatv.keystore"
+
+      - name: Test and build
+        env:
+          SAMATV_VERSION: ${{ github.ref_name }}
+          SAMATV_KEYSTORE: ${{ runner.temp }}/samatv.keystore
+          SAMATV_KEYSTORE_PASSWORD: ${{ secrets.SAMATV_KEYSTORE_PASSWORD }}
+          SAMATV_KEY_ALIAS: ${{ secrets.SAMATV_KEY_ALIAS }}
+          SAMATV_KEY_PASSWORD: ${{ secrets.SAMATV_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "SamaTV-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "SamaTV-${GITHUB_REF_NAME}.apk" \
+            --title "SamaTV ${GITHUB_REF_NAME}" --generate-notes

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,6 +94,8 @@ import com.perso.samatv.ui.components.SheetAction
 import com.perso.samatv.ui.components.ScreenPadding
 import com.perso.samatv.ui.components.cardWidth
 import com.perso.samatv.ui.theme.Accent
+import com.perso.samatv.update.AppRelease
+import com.perso.samatv.update.AppUpdater
 import com.perso.samatv.ui.theme.Background
 import com.perso.samatv.ui.theme.TextSecondary
 import kotlinx.coroutines.CancellationException
@@ -172,6 +175,23 @@ private fun HomeContent(
     var sheet by remember { mutableStateOf<CardMenu?>(null) }
     sheet?.let { menu -> ActionSheet(menu.title, menu.subtitle, menu.actions, onDismiss = { sheet = null }) }
     val library = Services.library
+    val update by Services.updater.state.collectAsStateWithLifecycle()
+    fun showUpdate() {
+        val updater = Services.updater
+        sheet = when (val state = update) {
+            is AppUpdater.State.NeedsPermission -> CardMenu(
+                "Autoriser les mises à jour",
+                "Android demande une fois d'autoriser SamaTV à installer des applis.",
+                listOf(
+                    SheetAction("Ouvrir les réglages", Icons.Filled.Settings) { updater.openInstallPermission() },
+                    SheetAction("Réessayer", Icons.Filled.Refresh) { Services.appScope.launch { updater.install(state.release) } },
+                ),
+            )
+            is AppUpdater.State.Available -> updateMenu(state.release, updater)
+            is AppUpdater.State.Failed -> updateMenu(state.release, updater, state.message)
+            else -> null
+        }
+    }
     fun favoriteAction(slug: String, title: String, image: String): SheetAction {
         val isFavorite = favorites.any { it.slug == slug }
         return SheetAction(if (isFavorite) "Retirer de Ma liste" else "Ajouter à Ma liste", if (isFavorite) Icons.Filled.Check else Icons.Filled.Add) {
@@ -207,7 +227,7 @@ private fun HomeContent(
                 } else {
                     Spacer(Modifier.height(90.dp))
                 }
-                TopBar(onOpenSearch, onOpenSync)
+                TopBar(onOpenSearch, onOpenSync, update, ::showUpdate)
             }
         }
         if (resume.isNotEmpty()) {
@@ -288,8 +308,23 @@ private fun HomeContent(
 /** What a long press on a card shows. */
 private class CardMenu(val title: String, val subtitle: String?, val actions: List<SheetAction>)
 
+private fun updateMenu(release: AppRelease, updater: AppUpdater, error: String? = null) = CardMenu(
+    "SamaTV ${release.version}",
+    error?.let { "Échec : $it" } ?: "Version installée : ${updater.installedVersion}",
+    listOf(
+        // The app's scope: the download goes on if the user leaves the home screen.
+        SheetAction("Installer maintenant", Icons.Filled.Refresh) { Services.appScope.launch { updater.install(release) } },
+        SheetAction("Plus tard", Icons.Filled.Close) {},
+    ),
+)
+
 @Composable
-private fun TopBar(onOpenSearch: () -> Unit, onOpenSync: () -> Unit) {
+private fun TopBar(
+    onOpenSearch: () -> Unit,
+    onOpenSync: () -> Unit,
+    update: AppUpdater.State,
+    onUpdate: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -301,6 +336,13 @@ private fun TopBar(onOpenSearch: () -> Unit, onOpenSync: () -> Unit) {
         NavLink("Accueil", selected = true, onClick = {})
         NavLink("Catalogue", selected = false, onClick = onOpenSearch)
         Spacer(Modifier.weight(1f))
+        when (update) {
+            is AppUpdater.State.Available -> PillButton("Mise à jour ${update.release.version}", onUpdate, icon = Icons.Filled.Refresh, primary = true)
+            is AppUpdater.State.Downloading -> Text("Téléchargement… ${update.percent} %", style = MaterialTheme.typography.titleSmall, color = Accent)
+            is AppUpdater.State.NeedsPermission -> PillButton("Autoriser la mise à jour", onUpdate, icon = Icons.Filled.Settings, primary = true)
+            is AppUpdater.State.Failed -> PillButton("Mise à jour : réessayer", onUpdate, icon = Icons.Filled.Refresh)
+            AppUpdater.State.UpToDate -> Unit
+        }
         NavIcon(Icons.Filled.Search, onClick = onOpenSearch)
         NavIcon(Icons.Filled.Refresh, onClick = onOpenSync)
     }

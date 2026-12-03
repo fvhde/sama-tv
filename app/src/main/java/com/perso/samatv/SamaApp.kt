@@ -15,6 +15,7 @@ import com.perso.samatv.data.MalIdResolver
 import com.perso.samatv.data.SkipTimesRepository
 import com.perso.samatv.data.sync.SyncManager
 import com.perso.samatv.tv.WatchNextPublisher
+import com.perso.samatv.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 
 class SamaApp : Application(), ImageLoaderFactory {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val appScope get() = Services.appScope
 
     override fun onCreate() {
         super.onCreate()
@@ -33,6 +34,7 @@ class SamaApp : Application(), ImageLoaderFactory {
         appScope.launch { Services.site.ensureResolved() }
         Services.sync.start()
         WatchNextPublisher(this, Services.library).start(appScope)
+        appScope.launch { Services.updater.check() }
     }
 
     override fun newImageLoader(): ImageLoader =
@@ -44,6 +46,9 @@ class SamaApp : Application(), ImageLoaderFactory {
 
 /** Tiny service locator: the app is small enough that a DI framework would be overkill. */
 object Services {
+    /** Work that outlives a screen (updates download, background sync…). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     lateinit var site: SiteConfig
         private set
     lateinit var repo: AnimeSamaRepository
@@ -58,6 +63,8 @@ object Services {
         private set
     lateinit var episodeArt: EpisodeArtRepository
         private set
+    lateinit var updater: AppUpdater
+        private set
 
     fun init(app: Application) {
         site = SiteConfig(app, Http.client)
@@ -68,5 +75,6 @@ object Services {
         val malIds = MalIdResolver(app, Http.client)
         skipTimes = SkipTimesRepository(Http.client, malIds)
         episodeArt = EpisodeArtRepository(Http.client, malIds)
+        updater = AppUpdater(app, Http.client)
     }
 }
