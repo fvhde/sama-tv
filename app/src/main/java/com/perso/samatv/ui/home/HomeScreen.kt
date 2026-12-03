@@ -28,6 +28,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -76,6 +79,7 @@ import com.perso.samatv.data.seasonLabel
 import com.perso.samatv.player.PlayRequest
 import com.perso.samatv.player.formatTime
 import com.perso.samatv.player.toPlayRequest
+import com.perso.samatv.ui.components.ActionSheet
 import com.perso.samatv.ui.components.CenterMessage
 import com.perso.samatv.ui.components.ContentRow
 import com.perso.samatv.ui.components.FocusColorMotion
@@ -85,6 +89,7 @@ import com.perso.samatv.ui.components.Logo
 import com.perso.samatv.ui.components.MediaCard
 import com.perso.samatv.ui.components.PillButton
 import com.perso.samatv.ui.components.SamaIcon
+import com.perso.samatv.ui.components.SheetAction
 import com.perso.samatv.ui.components.ScreenPadding
 import com.perso.samatv.ui.components.cardWidth
 import com.perso.samatv.ui.theme.Accent
@@ -133,7 +138,8 @@ fun HomeScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val history by Services.library.episodes.collectAsStateWithLifecycle()
     val favorites by Services.library.favorites.collectAsStateWithLifecycle()
-    val resume = remember(history) { history.continueWatching() }
+    val hidden by Services.library.resumeHidden.collectAsStateWithLifecycle()
+    val resume = remember(history, hidden) { history.continueWatching(hidden) }
 
     when (val s = state) {
         Load.Loading -> LoadingScreen("Connexion à Anime-Sama…")
@@ -162,6 +168,16 @@ private fun HomeContent(
     val heroHeight = if (compact) screenHeight.dp else (screenHeight * 0.8f).dp
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // Long press on a card: its menu.
+    var sheet by remember { mutableStateOf<CardMenu?>(null) }
+    sheet?.let { menu -> ActionSheet(menu.title, menu.subtitle, menu.actions, onDismiss = { sheet = null }) }
+    val library = Services.library
+    fun favoriteAction(slug: String, title: String, image: String): SheetAction {
+        val isFavorite = favorites.any { it.slug == slug }
+        return SheetAction(if (isFavorite) "Retirer de Ma liste" else "Ajouter à Ma liste", if (isFavorite) Icons.Filled.Check else Icons.Filled.Add) {
+            library.toggleFavorite(slug, title, image)
+        }
+    }
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 48.dp),
@@ -205,6 +221,18 @@ private fun HomeContent(
                         else "${entry.seasonName} · ${entry.episodeLabel} · ${formatTime(remaining)} restantes",
                         progress = if (entry.finished) null else entry.progress,
                         onClick = { onPlay(entry.toPlayRequest()) },
+                        onLongClick = {
+                            sheet = CardMenu(
+                                entry.title,
+                                "${entry.seasonName} · ${entry.episodeLabel}",
+                                listOfNotNull(
+                                    SheetAction(if (entry.finished) "Épisode suivant" else "Reprendre", Icons.Filled.PlayArrow) { onPlay(entry.toPlayRequest()) },
+                                    SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(entry.slug, entry.seasonPath) },
+                                    if (entry.finished) null else SheetAction("Marquer comme vu", Icons.Filled.Check) { library.markWatched(entry) },
+                                    SheetAction("Retirer de « Reprendre la lecture »", Icons.Filled.Close) { library.hideFromResume(entry.slug) },
+                                ),
+                            )
+                        },
                         modifier = modifier,
                     )
                 }
@@ -213,7 +241,22 @@ private fun HomeContent(
         if (favorites.isNotEmpty()) {
             item {
                 ContentRow("Ma liste", favorites) { fav, modifier ->
-                    MediaCard(fav.title, fav.imageUrl, onClick = { onOpenDetails(fav.slug, null) }, modifier = modifier)
+                    MediaCard(
+                        fav.title,
+                        fav.imageUrl,
+                        onClick = { onOpenDetails(fav.slug, null) },
+                        onLongClick = {
+                            sheet = CardMenu(
+                                fav.title,
+                                null,
+                                listOf(
+                                    SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(fav.slug, null) },
+                                    favoriteAction(fav.slug, fav.title, fav.imageUrl),
+                                ),
+                            )
+                        },
+                        modifier = modifier,
+                    )
                 }
             }
         }
@@ -225,12 +268,25 @@ private fun HomeContent(
                     subtitle = card.subtitle,
                     badges = card.langs,
                     onClick = { onOpenDetails(card.slug, card.seasonPath) },
+                    onLongClick = {
+                        sheet = CardMenu(
+                            card.title,
+                            card.subtitle,
+                            listOf(
+                                SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(card.slug, card.seasonPath) },
+                                favoriteAction(card.slug, card.title, card.imageUrl),
+                            ),
+                        )
+                    },
                     modifier = modifier,
                 )
             }
         }
     }
 }
+
+/** What a long press on a card shows. */
+private class CardMenu(val title: String, val subtitle: String?, val actions: List<SheetAction>)
 
 @Composable
 private fun TopBar(onOpenSearch: () -> Unit, onOpenSync: () -> Unit) {

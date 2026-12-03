@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
     implementation(libs.lifecycle.process)
+    implementation(libs.tvprovider)
 
     testImplementation(libs.junit)
 }

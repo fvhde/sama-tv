@@ -47,6 +47,7 @@ import com.perso.samatv.data.sync.Peer
 import com.perso.samatv.ui.components.Logo
 import com.perso.samatv.ui.components.PillButton
 import com.perso.samatv.ui.components.ScreenPadding
+import com.perso.samatv.ui.components.leaveWithDpad
 import com.perso.samatv.ui.components.isCompactHeight
 import com.perso.samatv.ui.components.Spinner
 import com.perso.samatv.ui.theme.Accent
@@ -239,6 +240,7 @@ private fun Field(
             onDone()
         }),
         modifier = modifier
+            .leaveWithDpad()
             .onFocusChanged { focused = it.isFocused }
             .background(Color.White.copy(alpha = if (focused) 0.16f else 0.08f), shape)
             .border(2.dp, if (focused) Accent else Color.Transparent, shape)

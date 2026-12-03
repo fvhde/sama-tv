@@ -22,12 +22,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -63,6 +69,7 @@ import com.perso.samatv.player.PlayRequest
 import com.perso.samatv.player.formatTime
 import com.perso.samatv.player.toPlayRequest
 import com.perso.samatv.ui.components.CenterMessage
+import com.perso.samatv.ui.components.ActionSheet
 import com.perso.samatv.ui.components.EpisodeCard
 import com.perso.samatv.ui.components.Load
 import com.perso.samatv.ui.components.LoadingScreen
@@ -71,6 +78,7 @@ import com.perso.samatv.ui.components.ScreenPadding
 import com.perso.samatv.ui.components.cardWidth
 import com.perso.samatv.ui.components.isCompactHeight
 import com.perso.samatv.ui.components.SelectPill
+import com.perso.samatv.ui.components.SheetAction
 import com.perso.samatv.ui.components.SmoothRowScroll
 import com.perso.samatv.ui.components.Spinner
 import com.perso.samatv.ui.theme.Accent
@@ -78,6 +86,7 @@ import com.perso.samatv.ui.theme.Background
 import com.perso.samatv.ui.theme.TextSecondary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -232,9 +241,9 @@ private fun DetailsContent(
     val seasonPath = DetailsViewModel.seasonPath(state)
     val seasonName = season?.let { if (state.lang == LANG_VF) "${it.name} (VF)" else it.name }.orEmpty()
     val image = details.thumbUrl.ifEmpty { details.backdropUrl }
-    val last = remember(history) { history.filter { it.slug == details.slug }.maxByOrNull { it.updatedAt } }
+    val last = remember(history) { history.filter { it.slug == details.slug && it.watched }.maxByOrNull { it.updatedAt } }
     val progressByEpisode = remember(history, seasonPath) {
-        history.filter { it.slug == details.slug && it.seasonPath == seasonPath }.associateBy { it.episodeIndex }
+        history.filter { it.slug == details.slug && it.seasonPath == seasonPath && it.watched }.associateBy { it.episodeIndex }
     }
 
     fun play(index: Int, startSec: Double) {
@@ -369,6 +378,13 @@ private fun DetailsContent(
                             progressByEpisode = progressByEpisode,
                             startIndex = last?.takeIf { it.seasonPath == seasonPath }?.episodeIndex ?: 0,
                             onPlay = ::play,
+                            // What "Marquer comme vu / non vu" records for episode [index].
+                            entryFor = { index, label ->
+                                progressByEpisode[index] ?: WatchEntry(
+                                    details.slug, details.title, image, seasonName, seasonPath.orEmpty(),
+                                    index, label, positionSec = 0.0, durationSec = 0.0, updatedAt = 0L,
+                                )
+                            },
                         )
                     }
                 }
@@ -399,8 +415,10 @@ private fun EpisodesRow(
     progressByEpisode: Map<Int, WatchEntry>,
     startIndex: Int,
     onPlay: (index: Int, startSec: Double) -> Unit,
+    entryFor: (index: Int, label: String) -> WatchEntry,
 ) {
     val padding = Modifier.padding(horizontal = ScreenPadding)
+    var sheetFor by remember { mutableStateOf<Int?>(null) }
     when (episodes) {
         Load.Loading -> Spinner(padding)
         is Load.Failed -> Text(episodes.message, modifier = padding, color = Accent)
@@ -415,16 +433,70 @@ private fun EpisodesRow(
                 return
             }
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex.coerceAtMost(eps.labels.lastIndex).coerceAtLeast(0))
+            val scope = rememberCoroutineScope()
+            val cardFocus = remember(eps) { mutableMapOf<Int, FocusRequester>() }
+            fun focusOf(index: Int) = cardFocus.getOrPut(index) { FocusRequester() }
+
+            sheetFor?.let { index ->
+                val label = eps.labels[index]
+                val entry = entryFor(index, label)
+                val inProgress = entry.watched && !entry.finished
+                ActionSheet(
+                    title = episodeArt(art, label)?.title ?: label,
+                    subtitle = label,
+                    actions = listOfNotNull(
+                        SheetAction(if (inProgress) "Reprendre" else "Lire", Icons.Filled.PlayArrow) {
+                            onPlay(index, if (inProgress) entry.positionSec else 0.0)
+                        },
+                        if (inProgress) SheetAction("Lire depuis le début", Icons.Filled.Refresh) { onPlay(index, 0.0) } else null,
+                        if (entry.finished) SheetAction("Marquer comme non vu", Icons.Filled.Close) { Services.library.markUnwatched(entry) }
+                        else SheetAction("Marquer comme vu", Icons.Filled.Check) { Services.library.markWatched(entry) },
+                    ),
+                    onDismiss = { sheetFor = null },
+                )
+            }
+
+            // Long seasons: jump straight to a range of episodes.
+            if (eps.labels.size > RANGE_THRESHOLD) {
+                val ranges = remember(eps.labels) { eps.labels.indices.chunked(RANGE_SIZE) }
+                val current by remember { derivedStateOf { (listState.firstVisibleItemIndex + 1) / RANGE_SIZE } }
+                SmoothRowScroll {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.focusRestorer(),
+                    ) {
+                        itemsIndexed(ranges) { r, indices ->
+                            val first = episodeNumber(eps.labels[indices.first()]) ?: (indices.first() + 1)
+                            val last = episodeNumber(eps.labels[indices.last()]) ?: (indices.last() + 1)
+                            SelectPill(
+                                "$first–$last",
+                                selected = r == current,
+                                // Jump there and move the focus onto the range's first episode.
+                                onClick = {
+                                    scope.launch {
+                                        listState.animateScrollToItem(indices.first())
+                                        delay(50)
+                                        runCatching { focusOf(indices.first()).requestFocus() }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // No focusRestorer here: it would pull the focus back from a range jump. The row already
+            // opens on the last watched episode, and ▼ lands on the nearest visible one.
             SmoothRowScroll { LazyRow(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.focusRestorer(),
             ) {
                 itemsIndexed(eps.labels) { i, label ->
                     val progress = progressByEpisode[i]
                     val remaining = progress?.let { (it.durationSec - it.positionSec).coerceAtLeast(0.0) }
-                    val episodeArt = episodeNumber(label)?.let(art::get)
+                    val episodeArt = episodeArt(art, label)
                     EpisodeCard(
                         number = label.removePrefix("Episode ").takeIf { it.length <= 5 } ?: "${i + 1}",
                         label = episodeArt?.title ?: label,
@@ -438,10 +510,17 @@ private fun EpisodesRow(
                         progress = progress?.progress,
                         watched = progress?.finished == true,
                         onClick = { onPlay(i, if (progress != null && !progress.finished) progress.positionSec else 0.0) },
-                        modifier = Modifier.width(cardWidth(4.6f)),
+                        onLongClick = { sheetFor = i },
+                        modifier = Modifier.width(cardWidth(4.6f)).focusRequester(focusOf(i)),
                     )
                 }
             } }
         }
     }
 }
+
+private fun episodeArt(art: Map<Int, EpisodeArt>, label: String): EpisodeArt? = episodeNumber(label)?.let(art::get)
+
+/** Seasons longer than this get episode range buttons, [RANGE_SIZE] episodes each. */
+private const val RANGE_THRESHOLD = 30
+private const val RANGE_SIZE = 25

@@ -29,6 +29,10 @@ data class WatchEntry(
     val finished: Boolean
         get() = durationSec > 0 && positionSec / durationSec > 0.92
 
+    /** False for an episode marked "non vu": kept (it syncs) but ignored everywhere. */
+    val watched: Boolean
+        get() = durationSec > 0
+
     fun sameEpisode(other: WatchEntry) =
         slug == other.slug && seasonPath == other.seasonPath && episodeIndex == other.episodeIndex
 
@@ -40,9 +44,16 @@ data class WatchEntry(
 @Serializable
 data class FavoriteEntry(val slug: String, val title: String, val imageUrl: String, val addedAt: Long)
 
-/** Latest episode per anime, most recent first: the "Reprendre" row. */
-fun List<WatchEntry>.continueWatching(): List<WatchEntry> =
-    sortedByDescending { it.updatedAt }.distinctBy { it.slug }.take(30)
+/**
+ * Latest episode per anime, most recent first: the "Reprendre la lecture" row. A show removed from
+ * the row ([hidden]: slug -> when) comes back once something newer is watched.
+ */
+fun List<WatchEntry>.continueWatching(hidden: Map<String, Long> = emptyMap()): List<WatchEntry> =
+    filter { it.watched }
+        .sortedByDescending { it.updatedAt }
+        .distinctBy { it.slug }
+        .filter { it.updatedAt > (hidden[it.slug] ?: 0L) }
+        .take(30)
 
 /**
  * Watch progress and "Ma liste", stored on the device. Local changes are reported to [listener]
@@ -54,6 +65,7 @@ class LibraryStore(context: Context) {
     interface Listener {
         fun onEpisodeSaved(entry: WatchEntry)
         fun onFavoriteChanged(slug: String, favorite: FavoriteEntry?, updatedAt: Long)
+        fun onResumeHiddenChanged()
     }
 
     var listener: Listener? = null
@@ -67,12 +79,44 @@ class LibraryStore(context: Context) {
     private val _favorites = MutableStateFlow(read<List<FavoriteEntry>>(KEY_FAVORITES).orEmpty())
     val favorites: StateFlow<List<FavoriteEntry>> = _favorites.asStateFlow()
 
+    /** Shows removed from "Reprendre la lecture": slug -> when. */
+    private val _resumeHidden = MutableStateFlow(read<Map<String, Long>>(KEY_RESUME_HIDDEN).orEmpty())
+    val resumeHidden: StateFlow<Map<String, Long>> = _resumeHidden.asStateFlow()
+
     /** When each favorite was last added or removed, removals included, to merge with other devices. */
     private val favoriteStamps: MutableMap<String, Long> =
         read<Map<String, Long>>(KEY_FAVORITE_STAMPS).orEmpty().toMutableMap()
 
     fun lastWatched(slug: String): WatchEntry? =
-        _episodes.value.filter { it.slug == slug }.maxByOrNull { it.updatedAt }
+        _episodes.value.filter { it.slug == slug && it.watched }.maxByOrNull { it.updatedAt }
+
+    fun markWatched(episode: WatchEntry) {
+        val length = maxOf(episode.durationSec, 1.0)
+        saveProgress(episode.copy(positionSec = length, durationSec = length, updatedAt = System.currentTimeMillis()))
+    }
+
+    fun markUnwatched(episode: WatchEntry) =
+        saveProgress(episode.copy(positionSec = 0.0, durationSec = 0.0, updatedAt = System.currentTimeMillis()))
+
+    fun hideFromResume(slug: String) {
+        val hidden = _resumeHidden.updateAndGet { it + (slug to System.currentTimeMillis()) }
+        write(KEY_RESUME_HIDDEN, hidden)
+        listener?.onResumeHiddenChanged()
+    }
+
+    fun mergeRemoteResumeHidden(remote: Map<String, Long>) {
+        val merged = _resumeHidden.value.toMutableMap()
+        var changed = false
+        remote.forEach { (slug, at) ->
+            if (at > (merged[slug] ?: 0L)) {
+                merged[slug] = at
+                changed = true
+            }
+        }
+        if (!changed) return
+        _resumeHidden.value = merged
+        write(KEY_RESUME_HIDDEN, merged.toMap())
+    }
 
     fun saveProgress(entry: WatchEntry) {
         val list = _episodes.updateAndGet { list ->
@@ -139,6 +183,7 @@ class LibraryStore(context: Context) {
         const val KEY_EPISODES = "episodes"
         const val KEY_FAVORITES = "favorites"
         const val KEY_FAVORITE_STAMPS = "favorite_stamps"
+        const val KEY_RESUME_HIDDEN = "resume_hidden"
         const val MAX_EPISODES = 2000
     }
 }

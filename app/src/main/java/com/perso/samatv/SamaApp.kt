@@ -14,6 +14,7 @@ import com.perso.samatv.data.EpisodeArtRepository
 import com.perso.samatv.data.MalIdResolver
 import com.perso.samatv.data.SkipTimesRepository
 import com.perso.samatv.data.sync.SyncManager
+import com.perso.samatv.tv.WatchNextPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,7 @@ class SamaApp : Application(), ImageLoaderFactory {
         appScope.launch { Services.adBlocker.load(Http.client) }
         appScope.launch { Services.site.ensureResolved() }
         Services.sync.start()
+        WatchNextPublisher(this, Services.library).start(appScope)
     }
 
     override fun newImageLoader(): ImageLoader =

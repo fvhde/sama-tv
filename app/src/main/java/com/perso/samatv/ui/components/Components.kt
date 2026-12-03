@@ -11,7 +11,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,7 +46,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -102,6 +113,45 @@ private fun focusScale(focused: Boolean, pressed: Boolean, focusedScale: Float):
         label = "focusScale",
     )
     return scale
+}
+
+/**
+ * Click, plus long press for [onLongClick]: a long tap on a phone, or OK held on the remote.
+ * Compose 1.7 has no long press for keys, so OK is handled here: click on release, menu when held.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.cardClick(interaction: MutableInteractionSource, onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier {
+    if (onLongClick == null) return clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    val key = remember { KeyPress() }
+    return this
+        .onPreviewKeyEvent { event ->
+            if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
+                return@onPreviewKeyEvent false
+            }
+            when (event.type) {
+                KeyEventType.KeyDown -> {
+                    if (event.nativeKeyEvent.repeatCount == 0) {
+                        key.down = true
+                        key.long = false
+                    } else if (key.down && !key.long) {
+                        key.long = true
+                        onLongClick()
+                    }
+                }
+                KeyEventType.KeyUp -> {
+                    if (key.down && !key.long) onClick()
+                    key.down = false
+                }
+            }
+            true
+        }
+        .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
+}
+
+private class KeyPress {
+    var down = false
+    var long = false
 }
 
 /** White outline and soft shadow fading in around focused artwork. */
@@ -244,12 +294,13 @@ fun MediaCard(
     subtitle: String? = null,
     progress: Float? = null,
     badges: List<String> = emptyList(),
+    onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val scale = focusScale(focused, pressed, 1.08f)
-    Column(modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)) {
+    Column(modifier.cardClick(interaction, onClick, onLongClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -306,12 +357,13 @@ fun EpisodeCard(
     watched: Boolean = false,
     /** Darken the picture: when it is the show's backdrop rather than the episode's own. */
     dimmed: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val scale = focusScale(focused, pressed, 1.08f)
-    Column(modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)) {
+    Column(modifier.cardClick(interaction, onClick, onLongClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -451,5 +503,60 @@ fun CenterMessage(text: String, actionLabel: String? = null, onAction: (() -> Un
             Spacer(Modifier.height(20.dp))
             PillButton(actionLabel, onAction, primary = true)
         }
+    }
+}
+
+/** One action of an [ActionSheet]. */
+class SheetAction(val label: String, val icon: ImageVector? = null, val run: () -> Unit)
+
+/** Small menu over the screen (long press on a card). Back closes it. */
+@Composable
+fun ActionSheet(title: String, subtitle: String?, actions: List<SheetAction>, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        Column(
+            Modifier
+                .width(440.dp)
+                .background(CardSurface, RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            actions.forEachIndexed { i, action ->
+                ActionRow(
+                    action,
+                    onClick = {
+                        onDismiss()
+                        action.run()
+                    },
+                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(action: SheetAction, onClick: () -> Unit, modifier: Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val background by animateColorAsState(if (focused) Accent else Color.White.copy(alpha = 0.07f), FocusColorMotion, label = "action")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(background)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (action.icon != null) {
+            SamaIcon(action.icon, Color.White, size = 20.dp)
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(action.label, style = MaterialTheme.typography.titleMedium, color = Color.White)
     }
 }

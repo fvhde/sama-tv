@@ -1,5 +1,6 @@
 package com.perso.samatv
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         goImmersive()
+        if (savedInstanceState == null) openPlayerIfAsked(intent)
         setContent {
             SamaTheme {
                 Box(Modifier.fillMaxSize().background(Background)) {
@@ -41,6 +43,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openPlayerIfAsked(intent)
+    }
+
+    /** "Continue watching" on the TV home screen opens the app this way, straight into the player. */
+    private fun openPlayerIfAsked(intent: Intent?) {
+        if (intent?.action != ACTION_PLAY) return
+        PlayRequest.from(intent)?.let { startActivity(it.intent(this)) }
+    }
+
+    companion object {
+        const val ACTION_PLAY = "com.perso.samatv.action.PLAY"
     }
 }
 

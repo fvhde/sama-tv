@@ -52,6 +52,7 @@ import com.perso.samatv.ui.components.Logo
 import com.perso.samatv.ui.components.MediaCard
 import com.perso.samatv.ui.components.SamaIcon
 import com.perso.samatv.ui.components.ScreenPadding
+import com.perso.samatv.ui.components.leaveWithDpad
 import com.perso.samatv.ui.components.Spinner
 import com.perso.samatv.ui.theme.TextSecondary
 import com.perso.samatv.ui.theme.Accent
@@ -197,6 +198,7 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit, modifier
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         modifier = modifier
+            .leaveWithDpad()
             .onFocusChanged { focused = it.isFocused }
             .background(Color.White.copy(alpha = if (focused) 0.16f else 0.08f), shape)
             .border(2.dp, if (focused) Accent else Color.Transparent, shape)

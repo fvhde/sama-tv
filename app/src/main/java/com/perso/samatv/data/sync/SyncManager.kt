@@ -49,6 +49,8 @@ data class SyncPayload(
     val favorites: List<FavoriteChange>,
     val maxHeight: Int,
     val maxHeightAt: Long,
+    /** Shows removed from "Reprendre la lecture" (slug -> when). Absent from older app versions. */
+    val resumeHidden: Map<String, Long> = emptyMap(),
 )
 
 /** A favorite added ([favorite] set) or removed ([favorite] null) at [updatedAt]. */
@@ -171,6 +173,8 @@ class SyncManager(context: Context, private val library: LibraryStore) : Library
 
     override fun onFavoriteChanged(slug: String, favorite: FavoriteEntry?, updatedAt: Long) = schedulePush(SOON_MS)
 
+    override fun onResumeHiddenChanged() = schedulePush(SOON_MS)
+
     // ---------------------------------------------------------------- lifecycle
 
     private fun onForeground() {
@@ -278,11 +282,13 @@ class SyncManager(context: Context, private val library: LibraryStore) : Library
         favorites = library.favoriteChanges().map { (slug, favorite, updatedAt) -> FavoriteChange(slug, favorite, updatedAt) },
         maxHeight = playerPrefs.getInt(KEY_MAX_HEIGHT, 0),
         maxHeightAt = playerPrefs.getLong(KEY_MAX_HEIGHT_AT, 0L),
+        resumeHidden = library.resumeHidden.value,
     )
 
     private fun apply(remote: SyncPayload) {
         library.mergeRemoteEpisodes(remote.episodes)
         remote.favorites.forEach { library.mergeRemoteFavorite(it.slug, it.favorite, it.updatedAt) }
+        library.mergeRemoteResumeHidden(remote.resumeHidden)
         if (remote.maxHeightAt > playerPrefs.getLong(KEY_MAX_HEIGHT_AT, 0L)) {
             playerPrefs.edit().putInt(KEY_MAX_HEIGHT, remote.maxHeight).putLong(KEY_MAX_HEIGHT_AT, remote.maxHeightAt).apply()
         }
