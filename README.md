@@ -1,93 +1,53 @@
 # SamaTV
 
-A Netflix-style anime app for Android TV and phones. Personal project.
+Your anime, on the big screen, the way it should be. 🍿
 
-## Features
+SamaTV is a cosy, Netflix-style anime app for Android TV, which also works on your phone. Pick a show, press play, and let it run: it remembers where you stopped and skips the intro. When an episode ends, the next one is already lined up.
 
-- **TV interface**: a billboard, rows of shows, series pages with seasons, VOSTFR/VF and episodes. Everything works with the remote, and with touch on a phone.
-- **Player**:
-  - native playback with a quality choice (Auto, 1080p, 720p…), remembered between episodes
-  - resume where you stopped, and a seek bar you can drag
-  - "Passer l'intro" during the opening
-  - an "Épisode suivant" countdown at the credits; the next episode is prepared in advance, so it starts fast
-- **Episode artwork**: a picture and a title for each episode.
-- **Card menus**: hold OK on the remote (or long-tap) to resume, open the series, mark as watched or not watched, remove from "Reprendre la lecture", or add to "Ma liste".
-- **Long seasons**: range buttons (1–25, 26–50…) jump straight to an episode.
-- **Wi-Fi sync**: phone and TV share their history, "Ma liste" and the quality choice.
-- **TV home screen**: in-progress shows appear on the TV's home screen, in the "Continue watching" row and in a SamaTV channel.
-- **Updates**: the app updates itself from this repository's releases.
+## What it does
 
-## Remote control (player)
+**Browse like you're on Netflix**
+A big featured show at the top, rows of new episodes, classics and hidden gems, and a search for everything else. Every show has its own page with its seasons, VOSTFR or VF, and episodes with their own pictures and titles.
 
-| Key | Action |
+**Watch without fiddling**
+- Pick your video quality (Auto, 1080p, 720p…) and SamaTV remembers it.
+- Come back later and pick up right where you left off.
+- **"Passer l'intro"** shows up during the opening.
+- At the credits, **"Épisode suivant"** counts down and plays the next one. It's prepared in advance, so it starts almost instantly.
+
+**Keep your shows in order**
+- "Reprendre la lecture" keeps your in-progress shows one click away. They also show up on your TV's home screen.
+- Hold OK on any show or episode for quick actions: mark as watched, remove from the list, add to "Ma liste"…
+- In long series, buttons like 1–25 and 26–50 take you straight to the episode you want.
+
+**Phone and TV in sync**
+Start an episode on your phone and finish it on the TV. Your history, "Ma liste" and favourite quality follow you, over your home Wi-Fi.
+
+**Always up to date**
+When a new version is out, a **"Mise à jour"** button appears on the home screen. Two clicks and you're done.
+
+## Using the remote
+
+| Button | What it does |
 |---|---|
-| OK / Play-Pause | Pause / resume. When "Passer l'intro" or "Épisode suivant" is on screen, OK presses it |
-| ◀ / ▶ | -10 s / +10 s. Hold for 30 s steps |
-| ▲ | Show the progress bar |
-| ▼ / Menu | Menu: quality, player, next/previous episode |
-| Back | Close the menu or the "Épisode suivant" popup, else leave the player |
+| **OK** | Play / pause. When "Passer l'intro" or "Épisode suivant" is on screen, OK presses it |
+| **◀ ▶** | Go back / forward 10 seconds. Hold for bigger jumps |
+| **▲** | Show where you are in the episode |
+| **▼** | Open the menu: quality, other video source, next / previous episode |
+| **Back** | Close the menu, or leave the player |
+| **Hold OK** on a show | Quick actions |
 
-On a phone: tap to show the controls, double-tap the left or right half to seek, and use the back gesture to leave.
+On a phone, tap to show the controls, double-tap the left or right side to skip 10 seconds, and swipe back to leave.
 
-## Build
+## Linking your phone and TV
 
-Requirements: JDK 17 and the Android SDK (platform 35). Android Studio bundles both.
+1. On the TV, open the **⟳** icon at the top of the home screen. You'll see a code like `K7QX-M2PA`.
+2. On your phone, open the same screen, type that code and press **Associer**.
 
-```sh
-./gradlew testDebugUnitTest   # unit tests
-./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk
-```
+That's it. Whenever both apps are open on the same Wi-Fi, they keep each other up to date. If they can't see each other, you can also add the other device by its IP address on that same screen.
 
-Local builds are signed with the machine's Android debug key (`~/.android/debug.keystore`). Android only installs an update over an app signed with the same key, so build on the machine whose key signed the installed app, or use the releases below.
+## Thanks
 
-## Install
+Intro and credits times come from [AniSkip](https://aniskip.com), show info from [AniList](https://anilist.co), and episode pictures from [ani.zip](https://api.ani.zip).
 
-On a phone or TV with *Developer options > USB debugging* enabled:
-
-```sh
-adb connect <tv-ip>:5555     # TV over the network; accept the prompt on the TV
-adb install -r app-release.apk
-```
-
-You can also download the APK from the [releases](../../releases) and open it on the device.
-
-## Releases and updates
-
-Pushing a version tag builds and publishes a release with GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
-
-```sh
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-At launch, installed apps check for a newer release. They then show "Mise à jour …" on the home screen and install it in a couple of clicks. The first time, Android asks to allow SamaTV to install apps.
-
-The workflow signs releases with the key stored in the repository secrets:
-
-| Secret | Value |
-|---|---|
-| `SAMATV_KEYSTORE_BASE64` | the keystore file, base64-encoded |
-| `SAMATV_KEYSTORE_PASSWORD` | keystore password |
-| `SAMATV_KEY_ALIAS` | key alias |
-| `SAMATV_KEY_PASSWORD` | key password |
-
-Keep a copy of that keystore. Every version must be signed with it, or devices will refuse the update.
-
-## Wi-Fi sync
-
-Open the sync screen (⟳ on the home screen) on the TV and note its code. Type that code on the phone. The two apps then sync whenever both are open on the same Wi-Fi: launch, every minute, and after watching. For each episode, the most recent position wins. If the devices can't find each other automatically, add one by its IP address from the same screen.
-
-## Project layout
-
-| Folder | What |
-|---|---|
-| `data/` | catalogue client and parsers, watch history, metadata (artwork, intro times) |
-| `data/sync/` | Wi-Fi sync between devices |
-| `player/` | player screen and playback |
-| `ui/` | home, search, series and sync screens, shared components and motion |
-| `tv/` | TV home screen integration |
-| `update/` | in-app updates |
-
-## Credits
-
-Intro and credits times: [AniSkip](https://aniskip.com). Show matching: [AniList](https://anilist.co). Episode artwork: [ani.zip](https://api.ani.zip).
+*Maintainers: publishing a new version is described in [RELEASING.md](RELEASING.md).*
