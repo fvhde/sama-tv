@@ -4,6 +4,15 @@ Your anime, on the big screen, the way it should be. 🍿
 
 SamaTV is a cosy, Netflix-style anime app for Android TV, which also works on your phone. Pick a show, press play, and let it run: it remembers where you stopped and skips the intro. When an episode ends, the next one is already lined up.
 
+<p align="center">
+  <img src="docs/screenshots/home.jpg" width="49%" alt="Home screen: a featured show above the &quot;Reprendre la lecture&quot; row">
+  <img src="docs/screenshots/details.jpg" width="49%" alt="A show's page: synopsis, languages, seasons and episodes">
+</p>
+<p align="center">
+  <img src="docs/screenshots/player.jpg" width="49%" alt="The player: progress bar, quality and the &quot;Passer l'intro&quot; button">
+  <img src="docs/screenshots/menu.jpg" width="49%" alt="Quick actions on an episode, opened by holding OK">
+</p>
+
 ## What it does
 
 **Browse like you're on Netflix**
