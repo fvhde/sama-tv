@@ -123,6 +123,8 @@ class PlayerActivity : ComponentActivity() {
     /** When the host page's own <video> started playing (muted) while we were sniffing. */
     private var webVideoStartedAt = 0L
     private var playing = false
+    /** The video reached its end (players report "paused" from then on). */
+    private var ended = false
     private var nativeRetried = false
     private var position = 0.0
     private var duration = 0.0
@@ -344,6 +346,11 @@ class PlayerActivity : ComponentActivity() {
             }
             episodes = eps
             ui.players = eps.players
+            if (episodeIndex > eps.labels.lastIndex) {
+                // "Épisode suivant" after the season's last episode: it isn't out yet.
+                leave("Pas encore d'épisode suivant")
+                return@launch
+            }
             startEpisode()
             episodeArt = runCatching {
                 Services.episodeArt.find(request.title, request.slug, request.seasonPath, eps.labels)
@@ -391,6 +398,7 @@ class PlayerActivity : ComponentActivity() {
         prefetched = null
         nextPrefetchRequested = false
         playing = false
+        ended = false
         position = 0.0
         duration = 0.0
         skipTimes = null
@@ -750,7 +758,8 @@ class PlayerActivity : ComponentActivity() {
             while (seconds > 0) {
                 ui.upNextIn = seconds
                 delay(1000)
-                if (!ui.paused) seconds--
+                // An ended video counts as paused, but nothing is left to wait for.
+                if (!ui.paused || ended) seconds--
             }
             jumpTo(episodeIndex + 1)
         }
@@ -761,12 +770,18 @@ class PlayerActivity : ComponentActivity() {
         if (duration < MIN_EPISODE_SEC) return
         position = duration
         saveProgress()
+        ended = true
         if (!ui.hasNext) {
-            ui.status = "Fin de la saison"
-            ui.hideBackground = true
+            leave("Fin de la saison")
             return
         }
         if (ui.upNextIn == null) startUpNext()
+    }
+
+    /** Nothing more to play: back to the screen the player was opened from. */
+    private fun leave(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        finish()
     }
 
     private fun saveProgress() {
@@ -918,6 +933,7 @@ class PlayerActivity : ComponentActivity() {
     private fun seekAbsolute(seconds: Double) {
         if (!playing) return
         val target = seconds.coerceIn(0.0, maxOf(0.0, ui.duration - 1))
+        ended = false
         when (phase) {
             Phase.NATIVE -> exoPlayer?.seekTo((target * 1000).toLong())
             Phase.WEB -> webView.evaluateJavascript(PlayerScripts.command("seekTo", target), null)

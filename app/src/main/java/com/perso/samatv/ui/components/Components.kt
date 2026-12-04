@@ -1,5 +1,6 @@
 package com.perso.samatv.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -509,14 +510,21 @@ fun CenterMessage(text: String, actionLabel: String? = null, onAction: (() -> Un
 /** One action of an [ActionSheet]. */
 class SheetAction(val label: String, val icon: ImageVector? = null, val run: () -> Unit)
 
-/** Small menu over the screen (long press on a card). Back closes it. */
+/**
+ * Small menu over the screen (long press on a card). Back closes it.
+ *
+ * It opens while OK is still held: the rest of that press (its repeats, then its release) arrives
+ * here and would click the first action, so a key press older than the sheet is ignored.
+ */
 @Composable
 fun ActionSheet(title: String, subtitle: String?, actions: List<SheetAction>, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         val first = remember { FocusRequester() }
+        val openedAt = remember { SystemClock.uptimeMillis() }
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
         Column(
             Modifier
+                .onPreviewKeyEvent { it.nativeKeyEvent.downTime <= openedAt }
                 .width(440.dp)
                 .background(CardSurface, RoundedCornerShape(16.dp))
                 .padding(24.dp),
