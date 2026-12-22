@@ -25,13 +25,14 @@ A big featured show at the top, rows of new episodes, classics and hidden gems, 
 - At the credits, **"Épisode suivant"** counts down and plays the next one. It's prepared in advance, so it starts almost instantly.
 
 **Read the scans**
-Shows with scans have them right after their seasons ("Scans (couleur)", "Scans (noir et blanc)"…), and works that only exist as scans show up in the search. Pages scroll from top to bottom, SamaTV remembers the page you stopped at, and the next chapter is one tap away. On the TV, ▲ ▼ scroll and ◀ ▶ change chapter.
+Shows with scans have them right after their seasons ("Scans (couleur)", "Scans (noir et blanc)"…), and works that only exist as scans show up in the search. Pages scroll from top to bottom, SamaTV remembers the page you stopped at ("Reprendre la lecture" on the home screen takes you back there), and the next chapter is one tap away. On the TV, ▲ ▼ scroll and ◀ ▶ change chapter.
 
 **Take them with you** (phone and tablet)
 - On a show's page, **"Télécharger"** saves the next 5 or 10 episodes, the whole season, or a batch of chapters. Or hold an episode or a chapter and pick "Télécharger".
 - Downloads carry on in the background, app closed or screen off, with their progress in a notification.
 - The download icon at the top of the home screen lists them by show, and plays them without any connection. No network? The home screen offers **"Mes téléchargements"** straight away.
-- Pick the quality there: 1080p (about 1 GB an episode) or Standard (a few hundred MB).
+- Pick the quality there: 720p by default (about 500 MB an episode, or 480p when the host has no 720p), 1080p (about 1 GB) or 480p (about 200 MB).
+- Downloads wait for Wi-Fi unless you turn off "Wi-Fi uniquement", and "Supprimer après visionnage" frees the space of episodes you've watched.
 - If your internet provider blocks a video host, the download says so: try again later, or with a VPN.
 
 **Phone and tablet, any way you hold them**

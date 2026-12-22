@@ -81,6 +81,9 @@ import com.perso.samatv.player.PlayRequest
 import com.perso.samatv.player.formatTime
 import com.perso.samatv.player.toPlayRequest
 import com.perso.samatv.ui.components.DownloadIcon
+import com.perso.samatv.data.ReadEntry
+import com.perso.samatv.ui.reader.ReadRequest
+import com.perso.samatv.ui.reader.toReadRequest
 import com.perso.samatv.ui.components.isNarrow
 import com.perso.samatv.ui.components.ActionSheet
 import com.perso.samatv.ui.components.CenterMessage
@@ -139,13 +142,15 @@ fun HomeScreen(
     onOpenSync: () -> Unit,
     onOpenDownloads: () -> Unit,
     onPlay: (PlayRequest) -> Unit,
+    onRead: (ReadRequest) -> Unit,
 ) {
     val vm: HomeViewModel = viewModel { HomeViewModel(Services.repo) }
     val state by vm.state.collectAsStateWithLifecycle()
     val history by Services.library.episodes.collectAsStateWithLifecycle()
+    val reading by Services.reading.entries.collectAsStateWithLifecycle()
     val favorites by Services.library.favorites.collectAsStateWithLifecycle()
     val hidden by Services.library.resumeHidden.collectAsStateWithLifecycle()
-    val resume = remember(history, hidden) { history.continueWatching(hidden) }
+    val resume = remember(history, reading, hidden) { resumeItems(history, reading, hidden) }
 
     when (val s = state) {
         Load.Loading -> LoadingScreen("Connexion à Anime-Sama…")
@@ -158,7 +163,7 @@ fun HomeScreen(
             onSecondary = onOpenDownloads,
         )
         is Load.Ready -> HomeContent(
-            s.value, resume, favorites, onOpenDetails, onOpenSearch, onOpenSync, onOpenDownloads, onPlay,
+            s.value, resume, favorites, onOpenDetails, onOpenSearch, onOpenSync, onOpenDownloads, onPlay, onRead,
             focusBillboard = !vm.initialFocusDone.also { vm.initialFocusDone = true },
         )
     }
@@ -167,13 +172,14 @@ fun HomeScreen(
 @Composable
 private fun HomeContent(
     data: HomeData,
-    resume: List<WatchEntry>,
+    resume: List<ResumeItem>,
     favorites: List<FavoriteEntry>,
     onOpenDetails: (String, String?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenDownloads: () -> Unit,
     onPlay: (PlayRequest) -> Unit,
+    onRead: (ReadRequest) -> Unit,
     focusBillboard: Boolean,
 ) {
     // 80% of a TV screen; the whole screen on a phone in landscape, which is too short for less.
@@ -251,7 +257,34 @@ private fun HomeContent(
         }
         if (resume.isNotEmpty()) {
             item {
-                ContentRow("Reprendre la lecture", resume, cardWidth = cardWidth(3.4f)) { entry, modifier ->
+                ContentRow("Reprendre la lecture", resume, cardWidth = cardWidth(3.4f)) { item, modifier ->
+                    if (item is ResumeItem.Reading) {
+                        val entry = item.entry
+                        MediaCard(
+                            title = entry.title,
+                            imageUrl = entry.imageUrl,
+                            subtitle = if (entry.finished) "${entry.scanName} · chapitre suivant"
+                            else "${entry.scanName} · ${entry.chapterLabel} · page ${entry.page + 1} / ${entry.pageCount}",
+                            progress = if (entry.finished) null else entry.progress,
+                            badges = listOf("SCANS"),
+                            onClick = { onRead(entry.toReadRequest()) },
+                            onLongClick = {
+                                sheet = CardMenu(
+                                    entry.title,
+                                    "${entry.scanName} · ${entry.chapterLabel}",
+                                    listOfNotNull(
+                                        SheetAction(if (entry.finished) "Chapitre suivant" else "Reprendre", Icons.Filled.PlayArrow) { onRead(entry.toReadRequest()) },
+                                        SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(entry.slug, entry.scanPath) },
+                                        if (entry.finished) null else SheetAction("Marquer comme lu", Icons.Filled.Check) { Services.reading.markRead(entry) },
+                                        SheetAction("Retirer de « Reprendre la lecture »", Icons.Filled.Close) { library.hideFromResume(entry.slug) },
+                                    ),
+                                )
+                            },
+                            modifier = modifier,
+                        )
+                        return@ContentRow
+                    }
+                    val entry = (item as ResumeItem.Watching).entry
                     val remaining = (entry.durationSec - entry.positionSec).coerceAtLeast(0.0)
                     MediaCard(
                         title = entry.title,
@@ -322,6 +355,36 @@ private fun HomeContent(
             }
         }
     }
+}
+
+/** A card of "Reprendre la lecture": an episode in progress, or a scan chapter. */
+sealed interface ResumeItem {
+    val slug: String
+    val updatedAt: Long
+
+    class Watching(val entry: WatchEntry) : ResumeItem {
+        override val slug get() = entry.slug
+        override val updatedAt get() = entry.updatedAt
+    }
+
+    class Reading(val entry: ReadEntry) : ResumeItem {
+        override val slug get() = entry.slug
+        override val updatedAt get() = entry.updatedAt
+    }
+}
+
+/**
+ * Episodes in progress and scans being read, most recent first: per show, its latest episode and
+ * its latest chapter. A show removed from the row ([hidden]) comes back once something newer happens.
+ */
+private fun resumeItems(history: List<WatchEntry>, reading: List<ReadEntry>, hidden: Map<String, Long>): List<ResumeItem> {
+    val watching = history.continueWatching(hidden).map { ResumeItem.Watching(it) }
+    val read = reading
+        .sortedByDescending { it.updatedAt }
+        .distinctBy { it.slug }
+        .filter { it.updatedAt > (hidden[it.slug] ?: 0L) }
+        .map { ResumeItem.Reading(it) }
+    return (watching + read).sortedByDescending { it.updatedAt }.take(30)
 }
 
 /** What a long press on a card shows. */

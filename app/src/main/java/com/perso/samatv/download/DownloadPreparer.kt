@@ -46,6 +46,13 @@ class DownloadPreparer(private val context: Context) {
                 downloads.pending.first { list -> list.any { it.error == null } }
                 continue
             }
+            // "Wi-Fi uniquement" on mobile data (or no network at all): wait.
+            if (!downloads.networkAllowed()) {
+                downloads.refreshWaiting()
+                delay(15_000)
+                continue
+            }
+            downloads.refreshWaiting()
             prepare(next.info)
         }
     }
@@ -72,7 +79,12 @@ class DownloadPreparer(private val context: Context) {
             val season = "${info.slug}/${info.seasonPath}"
             val order = (listOfNotNull(goodPlayer[season]) + eps.players.indices).distinct()
             var unreachable = 0
+            // 720p asked, but the host only has 1080p and 480p: try a couple of others for a real
+            // 720p before settling for this 480p one.
+            var fallback: Pair<Int, Downloads.Built>? = null
+            var betterTries = 0
             for (player in order) {
+                if (fallback != null && betterTries >= MAX_BETTER_TRIES) break
                 if (!wanted()) return
                 val finder = finder() ?: return
                 val stream = finder.find(eps.seasonUrl, info.episodeIndex, player, wanted)
@@ -87,7 +99,7 @@ class DownloadPreparer(private val context: Context) {
                     Log.i(TAG, "${info.id}: no stream from player ${eps.players.getOrNull(player)}")
                     continue
                 }
-                val request = try {
+                val built = try {
                     downloads.buildRequest(complete, stream)
                 } catch (e: CancellationException) {
                     throw e
@@ -97,9 +109,19 @@ class DownloadPreparer(private val context: Context) {
                     continue
                 }
                 if (!wanted()) return
-                goodPlayer[season] = player
-                Log.i(TAG, "${info.id}: downloading from ${eps.players.getOrNull(player)}")
-                downloads.start(request)
+                if (fallback != null) betterTries++
+                val height = built.height
+                if (downloads.maxHeight.value == 720 && height != null && height < 540) {
+                    Log.i(TAG, "${info.id}: only ${height}p from ${eps.players.getOrNull(player)}, looking for 720p elsewhere")
+                    if (fallback == null) fallback = player to built
+                    continue
+                }
+                start(info, season, player, eps.players.getOrNull(player), built)
+                return
+            }
+            fallback?.let { (player, built) ->
+                if (!wanted()) return
+                start(info, season, player, eps.players.getOrNull(player), built)
                 return
             }
             if (wanted()) {
@@ -113,6 +135,12 @@ class DownloadPreparer(private val context: Context) {
         } finally {
             downloads.setPreparing(null)
         }
+    }
+
+    private fun start(info: DownloadInfo, season: String, player: Int, host: String?, built: Downloads.Built) {
+        goodPlayer[season] = player
+        Log.i(TAG, "${info.id}: downloading from $host (${built.height?.let { "${it}p" } ?: "MP4"})")
+        downloads.start(built.request)
     }
 
     private fun finder(): StreamFinder? {
@@ -133,6 +161,8 @@ class DownloadPreparer(private val context: Context) {
     private companion object {
         const val TAG = "SamaDownloads"
         const val RENDERER_COOLDOWN_MS = 65_000L
+        /** Other hosts tried for a real 720p when the first only has 1080p and 480p. */
+        const val MAX_BETTER_TRIES = 2
     }
 }
 

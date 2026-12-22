@@ -126,6 +126,11 @@ class ScanDownloads(context: Context) {
                 _items.first { list -> list.any { it.state == DownloadState.WAITING } }
                 continue
             }
+            // "Wi-Fi uniquement" on mobile data (or no network at all): wait.
+            if (!Services.downloads.networkAllowed()) {
+                delay(15_000)
+                continue
+            }
             download(next)
         }
     }

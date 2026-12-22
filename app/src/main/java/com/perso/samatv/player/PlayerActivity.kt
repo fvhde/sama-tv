@@ -16,16 +16,13 @@ import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
-import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
@@ -83,16 +80,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
-import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
-import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
@@ -117,8 +107,6 @@ class PlayerActivity : ComponentActivity() {
 
     private enum class Phase { LOADING, RESOLVING, SNIFFING, NATIVE, WEB }
 
-    private class MediaCandidate(val url: String, val headers: Map<String, String>)
-
     private class VideoQuality(val group: TrackGroup, val index: Int, val height: Int)
 
     private val ui = PlayerUiState()
@@ -138,12 +126,10 @@ class PlayerActivity : ComponentActivity() {
     private var resumeAt = 0.0
 
     @Volatile private var phase = Phase.LOADING
-    /** Host of the page we deliberately opened; navigations away from it are blocked. */
-    @Volatile private var navigationHost: String? = null
-    /** Current main-frame URL: the Referer of the streams it requests. */
-    @Volatile private var pageUrl: String? = null
-    @Volatile private var hlsCandidate: MediaCandidate? = null
-    @Volatile private var videoSrcCandidate: MediaCandidate? = null
+    /** Keeps the page on the site it was sent to (see HostPages.kt, shared with the downloads). */
+    private val guard = NavigationGuard()
+    /** Catches the stream the host page asks for (see HostPages.kt, shared with the downloads). */
+    private val catcher = StreamCatcher()
     private var embedUrl: String? = null
     private var embedReferer: String? = null
     /** The user asked for the web player for this episode. */
@@ -172,7 +158,7 @@ class PlayerActivity : ComponentActivity() {
         val playerIndex: Int,
         val embedUrl: String,
         val referer: String,
-        val stream: MediaCandidate,
+        val stream: MediaStream,
         val foundAt: Long,
     )
     private var prefetched: Prefetched? = null
@@ -185,7 +171,7 @@ class PlayerActivity : ComponentActivity() {
     /** The next episode is downloaded: nothing to look for in advance. */
     private var nextDownloaded = false
     /** The stream playing now (from the network), for "Télécharger l'épisode". */
-    private var currentStream: MediaCandidate? = null
+    private var currentStream: MediaStream? = null
     /** Last picture-in-picture setup given to the system (see [syncPip]). */
     private var pipKey: String? = null
     /** What Android shows of the playback: media session and notification (see [syncSession]). */
@@ -195,8 +181,6 @@ class PlayerActivity : ComponentActivity() {
     private var sessionMoving = false
     /** True while the hidden WebView looks for the next episode's stream. */
     @Volatile private var prefetching = false
-    /** The host page just asked for: streams seen before it starts belong to the season page's own iframe. */
-    @Volatile private var expectedEmbed: String? = null
 
     private var resolveJob: Job? = null
     private var watchdogJob: Job? = null
@@ -416,7 +400,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (current?.get() === this) current = null
+        if (current?.get() === this) {
+            current = null
+            playingDownloadId = null
+            Services.downloads.cleanupWatched()
+        }
         runCatching { unregisterReceiver(pipReceiver) }
         if (::session.isInitialized) session.release()
         cancelPrefetch()
@@ -512,6 +500,9 @@ class PlayerActivity : ComponentActivity() {
         episodeIndex = index
         resumeAt = 0.0
         forceWeb = false
+        playingDownloadId = null
+        // "Supprimer après visionnage": the episode just left may go.
+        Services.downloads.cleanupWatched()
         startEpisode()
     }
 
@@ -581,38 +572,15 @@ class PlayerActivity : ComponentActivity() {
         }
 
         phase = Phase.RESOLVING
-        navigationHost = Uri.parse(eps.seasonUrl).host
+        catcher.stop()
+        guard.allow(eps.seasonUrl)
         webView.loadUrl(eps.seasonUrl)
         resolveJob = lifecycleScope.launch { resolveEmbed(eps.seasonUrl) }
     }
 
     private suspend fun resolveEmbed(seasonUrl: String) {
-        val embed = resolveEmbedUrl(episodeIndex, playerIndex) { ui.status = "Récupération de la vidéo…" }
+        val embed = resolveEmbedUrl(::evaluate, episodeIndex, playerIndex, onSelected = { ui.status = "Récupération de la vidéo…" })
         if (embed != null) openEmbed(embed, seasonUrl) else showError("Le lecteur n'a pas répondu. Essayez-en un autre.")
-    }
-
-    /** Drives the season page loaded in the WebView until its player iframe has the video host's URL. */
-    private suspend fun resolveEmbedUrl(episode: Int, player: Int, onSelected: () -> Unit = {}): String? {
-        val deadline = SystemClock.elapsedRealtime() + RESOLVE_TIMEOUT_MS
-        var candidate: String? = null
-        while (SystemClock.elapsedRealtime() < deadline) {
-            delay(POLL_MS)
-            val result = evaluate(PlayerScripts.resolve(episode, player)) ?: continue
-            when {
-                result.startsWith("src:") -> {
-                    val src = result.removePrefix("src:")
-                    // Same URL on two consecutive polls: the page is done switching.
-                    if (src == candidate) return src
-                    candidate = src
-                }
-                result == "selected" -> {
-                    candidate = null
-                    onSelected()
-                }
-                else -> candidate = null
-            }
-        }
-        return null
     }
 
     /**
@@ -628,24 +596,23 @@ class PlayerActivity : ComponentActivity() {
             prefetching = true
             Log.i(TAG, "Episode ${target + 1}: looking for its stream in advance")
             try {
-                hlsCandidate = null
-                videoSrcCandidate = null
-                navigationHost = Uri.parse(eps.seasonUrl).host
+                catcher.stop()
+                guard.allow(eps.seasonUrl)
                 webView.loadUrl(eps.seasonUrl)
-                val embed = resolveEmbedUrl(target, player) ?: return@launch
-                navigationHost = Uri.parse(embed).host
-                expectedEmbed = embed
+                val embed = resolveEmbedUrl(::evaluate, target, player) ?: return@launch
+                guard.allow(embed)
+                catcher.expect(embed)
                 webView.loadUrl(embed, mapOf("Referer" to eps.seasonUrl))
                 val deadline = SystemClock.elapsedRealtime() + PREFETCH_SNIFF_TIMEOUT_MS
                 var nextTap = SystemClock.elapsedRealtime() + 5_000
-                var stream: MediaCandidate? = null
+                var stream: MediaStream? = null
                 while (stream == null && SystemClock.elapsedRealtime() < deadline) {
                     delay(POLL_MS)
-                    stream = hlsCandidate ?: videoSrcCandidate
+                    stream = catcher.stream
                     if (stream == null && SystemClock.elapsedRealtime() > nextTap) {
                         nextTap += 4_000
                         webView.evaluateJavascript(PlayerScripts.mute(true) + PlayerScripts.controller(0.0), null)
-                        tap(webView)
+                        webView.tapCenter()
                     }
                 }
                 if (stream == null || !streamAnswers(stream)) {
@@ -658,6 +625,7 @@ class PlayerActivity : ComponentActivity() {
                 prefetching = false
                 // Close the hidden page, unless the WebView has been taken back meanwhile.
                 if (phase == Phase.NATIVE) {
+                    catcher.stop()
                     webView.stopLoading()
                     webView.loadUrl("about:blank")
                 }
@@ -672,7 +640,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Checks the stream still answers (links expire) and warms up the connection to its server. */
-    private suspend fun streamAnswers(stream: MediaCandidate): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun streamAnswers(stream: MediaStream): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url(stream.url)
@@ -686,14 +654,13 @@ class PlayerActivity : ComponentActivity() {
     private fun openEmbed(url: String, referer: String) {
         embedUrl = url
         embedReferer = referer
-        hlsCandidate = null
-        videoSrcCandidate = null
         webVideoStartedAt = 0L
         phase = if (forceWeb) Phase.WEB else Phase.SNIFFING
+        // Web player asked for: nothing to catch.
+        if (forceWeb) catcher.stop() else catcher.expect(url)
         ui.native = false
         ui.status = "Chargement de la vidéo…"
-        navigationHost = Uri.parse(url).host
-        expectedEmbed = url
+        guard.allow(url)
         webView.loadUrl(url, mapOf("Referer" to referer))
         watchdogJob?.cancel()
         watchdogJob = lifecycleScope.launch { watchEmbed(url) }
@@ -712,13 +679,13 @@ class PlayerActivity : ComponentActivity() {
             // Look for the stream often; poke the page about once a second.
             repeat(3) {
                 delay(POLL_MS)
-                if (phase == Phase.SNIFFING) (hlsCandidate ?: videoSrcCandidate)?.let {
+                if (phase == Phase.SNIFFING) catcher.stream?.let {
                     startNative(it)
                     return
                 }
             }
             if (phase == Phase.SNIFFING) {
-                val stream = hlsCandidate ?: videoSrcCandidate
+                val stream = catcher.stream
                 if (stream != null) {
                     startNative(stream)
                     return
@@ -740,7 +707,7 @@ class PlayerActivity : ComponentActivity() {
                     stageStart = SystemClock.elapsedRealtime()
                     val next = probe.removePrefix("iframe:")
                     val referer = webView.url ?: url
-                    navigationHost = Uri.parse(next).host
+                    guard.allow(next)
                     webView.loadUrl(next, mapOf("Referer" to referer))
                 }
                 elapsed > PLAYBACK_TIMEOUT_MS -> {
@@ -755,7 +722,7 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun startNative(stream: MediaCandidate) {
+    private fun startNative(stream: MediaStream) {
         val dataSource = OkHttpDataSource.Factory(mediaClient)
             .setUserAgent(Http.USER_AGENT)
             .setDefaultRequestProperties(stream.headers)
@@ -770,6 +737,7 @@ class PlayerActivity : ComponentActivity() {
     /** A downloaded episode: straight from the device, no page to open. */
     private fun startOffline(download: Download) {
         currentStream = null
+        playingDownloadId = download.request.id
         playSource(Services.downloads.mediaSource(download), fromDevice = true)
     }
 
@@ -837,6 +805,7 @@ class PlayerActivity : ComponentActivity() {
     private fun switchToWeb(reload: Boolean) {
         cancelPrefetch()
         stopNative()
+        catcher.stop()
         phase = Phase.WEB
         playing = false
         webView.evaluateJavascript(PlayerScripts.mute(false), null)
@@ -844,7 +813,7 @@ class PlayerActivity : ComponentActivity() {
         val url = embedUrl ?: return startEpisode()
         ui.status = "Chargement du lecteur web…"
         ui.hideBackground = true
-        navigationHost = Uri.parse(url).host
+        guard.allow(url)
         webView.loadUrl(url, mapOf("Referer" to (embedReferer ?: url)))
         watchdogJob?.cancel()
         watchdogJob = lifecycleScope.launch { watchEmbed(url) }
@@ -879,10 +848,7 @@ class PlayerActivity : ComponentActivity() {
         if (playing && SystemClock.elapsedRealtime() - lastSavedAt > SAVE_EVERY_MS) saveProgress()
     }
 
-    private fun onWebVideoSource(url: String) {
-        if ((phase != Phase.SNIFFING && !prefetching) || videoSrcCandidate != null) return
-        videoSrcCandidate = MediaCandidate(url, mediaHeaders(emptyMap()))
-    }
+    private fun onWebVideoSource(url: String) = catcher.onVideoSource(url)
 
     /** Shows "Passer l'intro" during the opening and the "next episode" popup at the credits. */
     private fun onPosition() {
@@ -1057,7 +1023,7 @@ class PlayerActivity : ComponentActivity() {
         ui.canDownload = false
         Services.appScope.launch(Dispatchers.Main) {
             try {
-                Services.downloads.start(Services.downloads.buildRequest(info, MediaStream(stream.url, stream.headers)))
+                Services.downloads.start(Services.downloads.buildRequest(info, stream).request)
                 showToast("Téléchargement lancé")
             } catch (e: CancellationException) {
                 throw e
@@ -1294,41 +1260,13 @@ class PlayerActivity : ComponentActivity() {
     /** A synthetic touch in the middle of the web player: starts players that wait for a click. */
     private fun tapCenter() {
         if (phase == Phase.NATIVE) return
-        tap(customView ?: webView)
-    }
-
-    private fun tap(target: View) {
-        val x = target.width / 2f
-        val y = target.height / 2f
-        val downTime = SystemClock.uptimeMillis()
-        for ((action, time) in listOf(MotionEvent.ACTION_DOWN to downTime, MotionEvent.ACTION_UP to downTime + 60)) {
-            val event = MotionEvent.obtain(downTime, time, action, x, y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            target.dispatchTouchEvent(event)
-            event.recycle()
-        }
+        (customView ?: webView).tapCenter()
     }
 
     // ---------------------------------------------------------------- WebView
 
     /** Runs [js] in the page; null if it doesn't answer in time (its renderer hangs or never started). */
-    private suspend fun evaluate(js: String): String? = withTimeoutOrNull(EVALUATE_TIMEOUT_MS) {
-        suspendCancellableCoroutine { cont ->
-            webView.evaluateJavascript(js) { raw -> if (cont.isActive) cont.resume(decodeJsString(raw)) }
-        }
-    }
-
-    private fun decodeJsString(raw: String?): String? =
-        raw?.let { runCatching { Json.parseToJsonElement(it).jsonPrimitive.contentOrNull }.getOrNull() }
-
-    /** Headers the stream must be fetched with: the ones the page used, else the page as Referer. */
-    private fun mediaHeaders(requestHeaders: Map<String, String>): Map<String, String> {
-        val headers = requestHeaders.filterKeys { it.equals("Referer", true) || it.equals("Origin", true) }.toMutableMap()
-        if (headers.keys.none { it.equals("Referer", true) }) {
-            (pageUrl ?: embedUrl)?.let { headers["Referer"] = it }
-        }
-        return headers
-    }
+    private suspend fun evaluate(js: String): String? = webView.runJs(js)?.value
 
     private inner class Bridge {
         @JavascriptInterface
@@ -1371,40 +1309,17 @@ class PlayerActivity : ComponentActivity() {
     private inner class Client : WebViewClient() {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            val url = request.url
-            if (Services.adBlocker.shouldBlock(url, Services.site.host)) {
-                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-            }
-            // The first playlist the host page asks for is the master one, with all the qualities.
-            if ((phase == Phase.SNIFFING || prefetching) && hlsCandidate == null && isHls(url.toString())) {
-                hlsCandidate = MediaCandidate(url.toString(), mediaHeaders(request.requestHeaders))
-            }
+            blockedAd(request.url)?.let { return it }
+            catcher.onRequest(request.url.toString(), request.requestHeaders)
             return null
         }
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame) return false
-            val url = request.url
-            if (url.scheme != "http" && url.scheme != "https") return true // intent://, market://…
-            val host = url.host ?: return true
-            if (Services.adBlocker.isAdHost(host)) return true
-            val current = navigationHost ?: return false
-            if (sameSite(host, current)) return false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.isRedirect) return false
-            // A script or a click trying to take the page to another site: that's an ad.
-            return true
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = guard.blocks(request)
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            pageUrl = url
-            // The host page starts: anything caught so far came from the season page's preloaded player.
-            if (expectedEmbed != null && url != "about:blank" && Uri.parse(url).host != Services.site.host) {
-                expectedEmbed = null
-                hlsCandidate = null
-                videoSrcCandidate = null
-            }
+            catcher.onPageStarted(url)
             // Follow server redirects (e.g. a host moving to a new domain).
-            if (phase == Phase.SNIFFING || phase == Phase.WEB || prefetching) navigationHost = Uri.parse(url).host ?: navigationHost
+            if (phase == Phase.SNIFFING || phase == Phase.WEB || prefetching) guard.follow(url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -1469,16 +1384,12 @@ class PlayerActivity : ComponentActivity() {
 
     internal companion object {
         const val TAG = "SamaPlayer"
-        const val RESOLVE_TIMEOUT_MS = 30_000L
-        /** How often the pages are checked while an episode loads. */
-        const val POLL_MS = 400L
         /** Start finding the next episode's stream this long before the end of the current one. */
         const val PREFETCH_BEFORE_END_SEC = 240.0
         const val PREFETCH_SNIFF_TIMEOUT_MS = 25_000L
         /** Streaming links expire: a stream found in advance is only reused within this time. */
         const val PREFETCH_MAX_AGE_MS = 15 * 60_000L
         const val PLAYBACK_TIMEOUT_MS = 40_000L
-        const val EVALUATE_TIMEOUT_MS = 5_000L
         const val SAVE_EVERY_MS = 10_000L
         const val CONTROLS_TIMEOUT_MS = 4_000L
         const val MIN_EPISODE_SEC = 120.0
@@ -1497,6 +1408,9 @@ class PlayerActivity : ComponentActivity() {
         /** The player on screen (or in picture-in-picture). */
         var current: WeakReference<PlayerActivity>? = null
 
+        /** The download playing now: never deleted by "Supprimer après visionnage". */
+        @Volatile var playingDownloadId: String? = null
+
         const val ACTION_PIP = "com.perso.samatv.action.PIP"
         const val EXTRA_PIP_COMMAND = "command"
         const val PIP_TOGGLE = "toggle"
@@ -1514,10 +1428,5 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MENU,
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
         )
-
-        fun isHls(url: String): Boolean = url.contains(".m3u8", ignoreCase = true)
-
-        /** Same registrable domain, roughly: compares the last two labels. */
-        fun sameSite(a: String, b: String): Boolean = a.split('.').takeLast(2) == b.split('.').takeLast(2)
     }
 }

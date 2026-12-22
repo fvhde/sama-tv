@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -24,6 +25,7 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
+import androidx.media3.exoplayer.scheduler.Requirements
 import androidx.media3.exoplayer.source.MediaSource
 import com.perso.samatv.Services
 import com.perso.samatv.data.Http
@@ -58,13 +60,14 @@ import kotlin.coroutines.resumeWithException
 class Downloads(private val context: Context) {
 
     companion object {
-        /** 1080p: about 1 GB per episode. */
-        const val HIGH_QUALITY = 1080
-        /** Up to 720p (often 480p: many hosts offer only 1080p and 480p), about 100 to 300 MB. */
-        const val STANDARD_QUALITY = 720
+        /** Download qualities, as the best video height kept: about 1 GB, 500 MB and 200 MB an episode. */
+        val QUALITIES = listOf(1080, 720, 480)
+        const val DEFAULT_QUALITY = 720
 
         private const val KEY_PENDING = "pending"
         private const val KEY_MAX_HEIGHT = "max_height"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_DELETE_WATCHED = "delete_watched"
         private const val CHECK_TIMEOUT_MS = 10_000L
         private const val PREPARE_TIMEOUT_MS = 30_000L
     }
@@ -81,6 +84,7 @@ class Downloads(private val context: Context) {
     val manager: DownloadManager = DownloadManager(context, DefaultDownloadIndex(database), HeaderDownloaderFactory()).apply {
         maxParallelDownloads = 2
         minRetryCount = 5
+        requirements = Requirements(if (prefs.getBoolean(KEY_WIFI_ONLY, true)) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
         // A new DownloadManager starts paused (Media3's DownloadService, not used here, resumes it).
         resumeDownloads()
     }
@@ -99,8 +103,8 @@ class Downloads(private val context: Context) {
     /** Every download, pending or not, oldest first. */
     val items: StateFlow<List<DownloadItem>> = _items.asStateFlow()
 
-    private val _maxHeight = MutableStateFlow(prefs.getInt(KEY_MAX_HEIGHT, HIGH_QUALITY))
-    /** Best video height kept for new downloads: [HIGH_QUALITY] or [STANDARD_QUALITY]. */
+    private val _maxHeight = MutableStateFlow(prefs.getInt(KEY_MAX_HEIGHT, DEFAULT_QUALITY).takeIf { it in QUALITIES } ?: DEFAULT_QUALITY)
+    /** Best video height kept for new downloads, one of [QUALITIES]. */
     val maxHeight: StateFlow<Int> = _maxHeight.asStateFlow()
 
     fun setMaxHeight(height: Int) {
@@ -108,8 +112,47 @@ class Downloads(private val context: Context) {
         prefs.edit().putInt(KEY_MAX_HEIGHT, height).apply()
     }
 
+    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, true))
+    /** Download only on Wi-Fi (or another unmetered network), never on mobile data. */
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    fun setWifiOnly(only: Boolean) {
+        _wifiOnly.value = only
+        prefs.edit().putBoolean(KEY_WIFI_ONLY, only).apply()
+        manager.requirements = requirements()
+        refreshWaiting()
+    }
+
+    private val _deleteWatched = MutableStateFlow(prefs.getBoolean(KEY_DELETE_WATCHED, false))
+    /** Delete a downloaded episode (or a scan chapter) once it has been watched (read). */
+    val deleteWatched: StateFlow<Boolean> = _deleteWatched.asStateFlow()
+
+    fun setDeleteWatched(delete: Boolean) {
+        _deleteWatched.value = delete
+        prefs.edit().putBoolean(KEY_DELETE_WATCHED, delete).apply()
+        if (delete) cleanupWatched()
+    }
+
     private val _waitingForNetwork = MutableStateFlow(false)
+    /** Downloads are waiting for a (Wi-Fi) network. */
     val waitingForNetwork: StateFlow<Boolean> = _waitingForNetwork.asStateFlow()
+    private var managerWaiting = false
+
+    /** Whether the current network may be used for downloads ([wifiOnly] wants an unmetered one). */
+    fun networkAllowed(): Boolean {
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork ?: return false) ?: return false
+        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        return !_wifiOnly.value || caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** Also covers the videos still being looked for (see DownloadPreparer). */
+    fun refreshWaiting() {
+        val preparing = _pending.value.any { it.error == null } && !networkAllowed()
+        _waitingForNetwork.value = managerWaiting || preparing
+    }
+
+    private fun requirements() = Requirements(if (_wifiOnly.value) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
 
     init {
         runCatching {
@@ -131,7 +174,8 @@ class Downloads(private val context: Context) {
             }
 
             override fun onWaitingForRequirementsChanged(manager: DownloadManager, waitingForRequirements: Boolean) {
-                _waitingForNetwork.value = waitingForRequirements
+                managerWaiting = waitingForRequirements
+                refreshWaiting()
             }
         })
         refresh()
@@ -202,26 +246,59 @@ class Downloads(private val context: Context) {
      * The download request for [stream]: for HLS, the quality to keep is chosen here (the best up to
      * [maxHeight]), which needs the master playlist, so this fails if the stream doesn't answer.
      */
-    suspend fun buildRequest(info: DownloadInfo, stream: MediaStream): DownloadRequest = withContext(Dispatchers.Main) {
-        val data = json.encodeToString(info.copy(headers = stream.headers)).toByteArray()
+    /** A download ready to start, and the video height it keeps (null: unknown, an MP4 file). */
+    class Built(val request: DownloadRequest, val height: Int?)
+
+    suspend fun buildRequest(info: DownloadInfo, stream: MediaStream): Built = withContext(Dispatchers.Main) {
         // A server that doesn't answer fails here in seconds (Media3 would retry for minutes).
         checkAnswers(stream)
-        if (!stream.isHls) return@withContext DownloadRequest.Builder(info.id, Uri.parse(stream.url)).setData(data).build()
+        if (!stream.isHls) {
+            val data = json.encodeToString(info.copy(headers = stream.headers)).toByteArray()
+            return@withContext Built(DownloadRequest.Builder(info.id, Uri.parse(stream.url)).setData(data).build(), null)
+        }
         val item = MediaItem.Builder().setUri(stream.url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
         val helper = DownloadHelper.forMediaItem(context, item, DefaultRenderersFactory(context), upstream(stream.headers))
         try {
             withTimeout(PREPARE_TIMEOUT_MS) { helper.prepareAwait() }
+            val target = _maxHeight.value
+            // The best quality up to the chosen one, else the smallest there is (what the selector does).
+            val heights = (0 until helper.periodCount).flatMap { period ->
+                helper.getTracks(period).groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { group ->
+                    (0 until group.length).map { group.getTrackFormat(it).height }
+                }
+            }.filter { it > 0 }
+            val kept = heights.filter { it <= target }.maxOrNull() ?: heights.minOrNull()
             val quality = DownloadHelper.getDefaultTrackSelectorParameters(context).buildUpon()
                 .clearViewportSizeConstraints()
-                .setMaxVideoSize(Int.MAX_VALUE, _maxHeight.value)
+                .setMaxVideoSize(Int.MAX_VALUE, target)
                 .build()
             for (period in 0 until helper.periodCount) {
                 helper.clearTrackSelections(period)
                 helper.addTrackSelection(period, quality)
             }
-            helper.getDownloadRequest(info.id, data)
+            val data = json.encodeToString(info.copy(headers = stream.headers, height = kept)).toByteArray()
+            Built(helper.getDownloadRequest(info.id, data), kept)
         } finally {
             helper.release()
+        }
+    }
+
+    /**
+     * With "Supprimer après visionnage": deletes the downloaded episodes watched since they were
+     * downloaded (and the scan chapters read), except the one playing now.
+     */
+    fun cleanupWatched() {
+        if (!_deleteWatched.value) return
+        val playing = com.perso.samatv.player.PlayerActivity.playingDownloadId
+        val watched = Services.library.episodes.value.filter { it.finished }.associateBy { downloadId(it.slug, it.seasonPath, it.episodeIndex) }
+        downloads.values
+            .filter { it.state == Download.STATE_COMPLETED && it.request.id != playing }
+            .filter { download -> watched[download.request.id]?.let { it.updatedAt > download.updateTimeMs } == true }
+            .forEach { removeDownload(it.request.id) }
+        val read = Services.reading.entries.value.filter { it.finished }
+            .associateBy { com.perso.samatv.download.scanChapterId(it.slug, it.scanPath, it.chapterIndex) }
+        Services.scanDownloads.removeAll { chapter ->
+            chapter.state == DownloadState.DONE && read[chapter.id]?.let { it.updatedAt > chapter.addedAt } == true
         }
     }
 
@@ -303,6 +380,7 @@ class Downloads(private val context: Context) {
         _pending.value = list
         prefs.edit().putString(KEY_PENDING, json.encodeToString(list)).apply()
         refresh()
+        refreshWaiting()
     }
 
     private fun readPending(): List<PendingDownload> =

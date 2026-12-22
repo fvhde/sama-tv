@@ -121,7 +121,7 @@ class ReaderViewModel(private val request: ReadRequest) : ViewModel() {
             val offline = downloads.offlineChapters(request.slug, request.scanPath)
             // A downloaded chapter opens straight away, network or not.
             if (offline != null && downloads.isDone(request.slug, request.scanPath, request.chapterIndex)) {
-                _state.update { it.copy(chapters = Load.Ready(offline)) }
+                _state.update { it.copy(chapters = Load.Ready(offline)).inRange(offline) }
                 runCatching { Services.repo.scanChapters(request.slug, request.scanPath) }.getOrNull()?.let { fresh ->
                     if (fresh.labels.size >= offline.labels.size) _state.update { it.copy(chapters = Load.Ready(fresh)) }
                 }
@@ -137,9 +137,15 @@ class ReaderViewModel(private val request: ReadRequest) : ViewModel() {
                     return@launch
                 }
             }
-            _state.update { it.copy(chapters = if (chapters != null) Load.Ready(chapters) else Load.Failed("Scans introuvables.")) }
+            _state.update {
+                if (chapters != null) it.copy(chapters = Load.Ready(chapters)).inRange(chapters) else it.copy(chapters = Load.Failed("Scans introuvables."))
+            }
         }
     }
+
+    /** "Chapitre suivant" after the last chapter online: stay on the last one. */
+    private fun State.inRange(list: ScanChapters): State =
+        if (chapter > list.labels.lastIndex) copy(chapter = list.labels.lastIndex.coerceAtLeast(0), startPage = 0) else this
 
     fun goTo(chapter: Int) {
         val list = (_state.value.chapters as? Load.Ready)?.value ?: return

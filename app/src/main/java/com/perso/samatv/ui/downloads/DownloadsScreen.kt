@@ -206,7 +206,7 @@ private fun ActiveSummary(active: List<DownloadItem>, waitingForNetwork: Boolean
         Text(
             buildString {
                 append("${active.size} en cours")
-                if (waitingForNetwork) append(" · en attente du réseau")
+                if (waitingForNetwork) append(" · ${waitingText().lowercase()}")
                 else if (current != null) append(" · ${current.info.title} · ${current.info.episodeLabel} · ${statusText(current, false).lowercase()}")
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -578,36 +578,60 @@ private fun DownloadRow(
     }
 }
 
-/** Quality of the next downloads. */
+/** Settings of the next downloads: quality, Wi-Fi only, deleting what has been watched. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QualityChoice(maxHeight: Int, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "Qualité des téléchargements",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            modifier = Modifier.align(Alignment.CenterVertically),
-        )
-        SelectPill(
-            "Haute · 1080p, ~1 Go",
-            selected = maxHeight >= Downloads.HIGH_QUALITY,
-            onClick = { Services.downloads.setMaxHeight(Downloads.HIGH_QUALITY) },
-        )
-        SelectPill(
-            "Standard · ~200 Mo",
-            selected = maxHeight < Downloads.HIGH_QUALITY,
-            onClick = { Services.downloads.setMaxHeight(Downloads.STANDARD_QUALITY) },
-        )
+    val wifiOnly by Services.downloads.wifiOnly.collectAsStateWithLifecycle()
+    val deleteWatched by Services.downloads.deleteWatched.collectAsStateWithLifecycle()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Qualité",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+            Downloads.QUALITIES.forEach { height ->
+                val size = when (height) {
+                    1080 -> "~1 Go"
+                    720 -> "~500 Mo"
+                    else -> "~200 Mo"
+                }
+                SelectPill("${height}p · $size", selected = maxHeight == height, onClick = { Services.downloads.setMaxHeight(height) })
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectPill(
+                (if (wifiOnly) "✓ " else "") + "Wi-Fi uniquement",
+                selected = wifiOnly,
+                onClick = { Services.downloads.setWifiOnly(!wifiOnly) },
+            )
+            SelectPill(
+                (if (deleteWatched) "✓ " else "") + "Supprimer après visionnage",
+                selected = deleteWatched,
+                onClick = { Services.downloads.setDeleteWatched(!deleteWatched) },
+            )
+        }
+        if (maxHeight == 720) {
+            Text(
+                "720p quand l'hébergeur le propose, sinon 480p (beaucoup ne proposent que 1080p et 480p).",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        }
     }
 }
 
+/** "En attente du Wi-Fi" or "En attente du réseau", depending on the setting. */
+private fun waitingText(): String = if (Services.downloads.wifiOnly.value) "En attente du Wi-Fi" else "En attente du réseau"
+
 private fun statusText(item: DownloadItem, waitingForNetwork: Boolean): String = when (item.state) {
-    DownloadState.WAITING -> "En attente"
     DownloadState.PREPARING -> "Recherche de la vidéo…"
-    DownloadState.QUEUED -> if (waitingForNetwork) "En attente du réseau" else "En file d'attente"
+    DownloadState.WAITING -> if (waitingForNetwork) waitingText() else "En attente"
+    DownloadState.QUEUED -> if (waitingForNetwork) waitingText() else "En file d'attente"
     DownloadState.DOWNLOADING -> "Téléchargement · ${item.percent.toInt()} % · ${formatBytes(item.bytes)}"
-    DownloadState.DONE -> "Téléchargé · ${formatBytes(item.bytes)}"
+    DownloadState.DONE -> listOfNotNull("Téléchargé", item.info.height?.let { "${it}p" }, formatBytes(item.bytes)).joinToString(" · ")
     DownloadState.FAILED -> "Échec : ${item.error ?: "erreur inconnue"}"
 }
 

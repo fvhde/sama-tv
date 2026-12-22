@@ -48,6 +48,8 @@ class DownloadsService : Service() {
             return
         }
         acquireLocks()
+        // Waiting for a (Wi-Fi) network: no need to keep the device awake meanwhile.
+        scope.launch { Services.downloads.waitingForNetwork.collect { waiting -> if (waiting) releaseLocks() else acquireLocks() } }
         preparer = DownloadPreparer(this).also { it.start(scope) }
         scope.launch { Services.scanDownloads.run() }
         scope.launch {
@@ -79,8 +81,7 @@ class DownloadsService : Service() {
         scope.cancel()
         preparer?.release()
         preparer = null
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wifiLock?.takeIf { it.isHeld }?.release()
+        releaseLocks()
         super.onDestroy()
     }
 
@@ -113,7 +114,7 @@ class DownloadsService : Service() {
             else -> "Préparation des téléchargements"
         }
         val text = when {
-            waitingForNetwork && downloading.isNotEmpty() -> "En attente du réseau"
+            waitingForNetwork -> if (Services.downloads.wifiOnly.value) "En attente du Wi-Fi" else "En attente du réseau"
             current != null -> "${current.info.title} · ${current.info.episodeLabel} · ${current.percent.toInt()} %"
             chapter != null -> "${chapter.title} · ${chapter.chapterLabel} · ${chapter.percent.toInt()} %"
             preparing != null -> "Recherche de la vidéo : ${preparing.info.title} · ${preparing.info.episodeLabel}"
@@ -170,12 +171,21 @@ class DownloadsService : Service() {
     /** The screen may turn off during a long batch: keep the CPU and the Wi-Fi awake meanwhile. */
     @Suppress("DEPRECATION")
     private fun acquireLocks() {
-        wakeLock = getSystemService(PowerManager::class.java)
+        val wake = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SamaTV:downloads")
-            .apply { setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L) }
-        wifiLock = applicationContext.getSystemService(WifiManager::class.java)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        if (!wake.isHeld) wake.acquire(6 * 60 * 60 * 1000L)
+        val wifi = wifiLock ?: applicationContext.getSystemService(WifiManager::class.java)
             ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SamaTV:downloads")
-            ?.apply { setReferenceCounted(false); acquire() }
+            ?.apply { setReferenceCounted(false) }
+            ?.also { wifiLock = it }
+        if (wifi?.isHeld == false) wifi.acquire()
+    }
+
+    private fun releaseLocks() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wifiLock?.takeIf { it.isHeld }?.release()
     }
 
     private val DownloadItem.isActive: Boolean

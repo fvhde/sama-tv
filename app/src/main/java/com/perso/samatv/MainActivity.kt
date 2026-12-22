@@ -84,8 +84,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Downloads being prepared load the site's pages in a WebView: under these screens while shown.
         FinderWindow.attach(root)
-        // Downloads left unfinished (app closed meanwhile) carry on.
+        // Downloads left unfinished (app closed meanwhile) carry on; watched ones may go.
         Services.downloads.ensureService()
+        Services.downloads.cleanupWatched()
     }
 
     override fun onStop() {
@@ -151,6 +152,7 @@ private fun AppNavigation(openRoute: MutableState<String?>) {
                 onOpenSync = { nav.navigate("sync") },
                 onOpenDownloads = { nav.navigate("downloads") },
                 onPlay = play,
+                onRead = read,
             )
         }
         composable("sync") { SyncScreen() }

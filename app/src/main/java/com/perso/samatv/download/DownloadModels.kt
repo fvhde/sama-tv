@@ -18,6 +18,8 @@ data class DownloadInfo(
     /** Headers the video host wants (Referer…), filled in once the video is found. */
     val headers: Map<String, String> = emptyMap(),
     val addedAt: Long = System.currentTimeMillis(),
+    /** Video height actually kept (480, 720, 1080…); null when unknown (an MP4 file). */
+    val height: Int? = null,
 ) {
     val id: String get() = downloadId(slug, seasonPath, episodeIndex)
 }
