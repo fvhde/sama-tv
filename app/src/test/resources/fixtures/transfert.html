@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Anime-Sama : transfert vers anime-sama.tv</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f1115; color: #e8e8ea; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 32rem; padding: 2rem 1.5rem; text-align: center; }
+  h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+  p { margin: .5rem 0; color: #b8bac2; }
+  a.bouton, button { display: inline-block; margin-top: 1.25rem; padding: .7rem 1.3rem; border: 0; border-radius: .5rem; background: #3b82f6; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titre">Anime-Sama déménage sur anime-sama.tv</h1>
+  <p id="texte">Transfert de tes listes et de ton historique…</p>
+  <div id="action"></div>
+</main>
+<script>
+/* Transfert .to → .tv (13/12/2026).
+   Les listes et l'historique sont gardés dans le navigateur, séparément pour chaque domaine.
+   1. Sur anime-sama.to : on lit ce que ce navigateur a gardé et on l'envoie à anime-sama.tv/transfert/
+      dans la partie « # » de l'adresse (jamais envoyée au serveur).
+   2. Sur anime-sama.tv : on l'ajoute à ce que ce navigateur a déjà (rien n'est retiré), puis, si la
+      personne est connectée, on l'ajoute à son compte (api/merge-data.php, qui n'ajoute jamais de retrait).
+      Sinon, la connexion suivante le fusionnera avec le compte (need_merge, comme d'habitude). */
+(function () {
+  var TV = 'https://anime-sama.tv';
+  var LISTES = ['favori', 'watchlist', 'vu'];
+  var HISTO = ['histoNom', 'histoUrl', 'histoImg', 'histoType', 'histoLang', 'histoEp', 'histoNum', 'histoT'];
+  var hote = location.hostname.replace(/^www\./, '');
+  var $ = function (id) { return document.getElementById(id); };
+
+  function lireTab(k) { try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function urlOk(u) { return typeof u === 'string' && u.length <= 300 && /^\/catalogue\/[A-Za-z0-9\/_.%-]*$/.test(u) && u.indexOf('..') === -1; }
+  function texteOk(t) { return String(t == null ? '' : t).replace(/[<>"'`&]/g, '').slice(0, 200); }
+  function imgOk(i) { return (typeof i === 'string' && i.length <= 500 && /^https:\/\/[^\s"'<>`]+$/.test(i)) ? i : ''; }
+
+  /* ---------- 1. Côté anime-sama.to : export ---------- */
+  if (hote === 'anime-sama.to') {
+    var d = { v: 1, l: {}, h: {}, p: {} };
+    var rien = true;
+    LISTES.forEach(function (p) {
+      d.l[p] = { nom: lireTab(p + 'Nom'), url: lireTab(p + 'Url'), img: lireTab(p + 'Img') };
+      if (d.l[p].url.length) rien = false;
+    });
+    HISTO.forEach(function (k) { d.h[k] = lireTab(k); });
+    if (d.h.histoUrl.length) rien = false;
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && /^saved(Ep|Chap)(Name|Nb)\/catalogue\//.test(k)) { d.p[k] = localStorage.getItem(k); rien = false; }
+    }
+    var dest = TV + '/';
+    if (!rien && localStorage.getItem('asTransfertTv') !== '1') {
+      var json = JSON.stringify(d);
+      if (json.length > 1500000) { d.p = {}; json = JSON.stringify(d); }   // progression = copie de l'historique
+      dest = TV + '/transfert/#d=' + encodeURIComponent(json);
+      try { localStorage.setItem('asTransfertTv', '1'); } catch (e) {}
+    }
+    location.replace(dest);
+    return;
+  }
+
+  /* ---------- 2. Côté anime-sama.tv : import ---------- */
+  var m = location.hash.match(/^#d=(.*)$/);
+  if (!m) { location.replace('/'); return; }
+  history.replaceState(null, '', location.pathname);   // on retire les données de l'adresse
+  // Seulement si l'on arrive vraiment de anime-sama.to (empêche un lien piégé d'ajouter des œuvres)
+  if (document.referrer.indexOf('https://anime-sama.to/') !== 0 && document.referrer.indexOf('https://www.anime-sama.to/') !== 0) { location.replace('/'); return; }
+  var d;
+  try { d = JSON.parse(decodeURIComponent(m[1])); } catch (e) { location.replace('/'); return; }
+  if (!d || d.v !== 1) { location.replace('/'); return; }
+
+  // Listes : on garde celles de ce navigateur et on ajoute ce qui manque
+  var ajoutes = 0;
+  LISTES.forEach(function (p) {
+    var src = (d.l && d.l[p]) || {}, su = Array.isArray(src.url) ? src.url : [];
+    var nom = lireTab(p + 'Nom'), url = lireTab(p + 'Url'), img = lireTab(p + 'Img');
+    su.forEach(function (u, i) {
+      if (!urlOk(u) || url.indexOf(u) !== -1) return;
+      url.push(u); nom.push(texteOk((src.nom || [])[i])); img.push(imgOk((src.img || [])[i])); ajoutes++;
+    });
+    localStorage.setItem(p + 'Nom', JSON.stringify(nom));
+    localStorage.setItem(p + 'Url', JSON.stringify(url));
+    localStorage.setItem(p + 'Img', JSON.stringify(img));
+  });
+
+  // Historique : une ligne par œuvre, la plus récente (t) gagne
+  var h = d.h || {}, cols = {}, parUrl = {}, lignes = [];
+  HISTO.forEach(function (k) { cols[k] = lireTab(k); });
+  function ajouterLigne(get, n, etranger) {
+    for (var i = 0; i < n; i++) {
+      var u = get('histoUrl', i);
+      if (!urlOk(u)) continue;
+      var l = {};
+      HISTO.forEach(function (k) { l[k] = get(k, i); });
+      if (etranger) {
+        ['histoNom', 'histoType', 'histoLang', 'histoEp'].forEach(function (k) { l[k] = texteOk(l[k]); });
+        l.histoImg = imgOk(l.histoImg);
+        l.histoNum = parseInt(l.histoNum, 10) || 0;
+        l.histoT = parseInt(l.histoT, 10) || 0;
+      }
+      var t = parseInt(l.histoT, 10) || 0;
+      if (parUrl[u] === undefined) { parUrl[u] = lignes.length; lignes.push(l); if (etranger) ajoutes++; }
+      else if (t > (parseInt(lignes[parUrl[u]].histoT, 10) || 0)) lignes[parUrl[u]] = l;
+    }
+  }
+  ajouterLigne(function (k, i) { return cols[k][i]; }, cols.histoUrl.length, false);
+  ajouterLigne(function (k, i) { return Array.isArray(h[k]) ? h[k][i] : undefined; }, Array.isArray(h.histoUrl) ? h.histoUrl.length : 0, true);
+  lignes.sort(function (a, b) { return (parseInt(a.histoT, 10) || 0) - (parseInt(b.histoT, 10) || 0); });
+  if (lignes.length > 500) lignes = lignes.slice(lignes.length - 500);
+  HISTO.forEach(function (k) { localStorage.setItem(k, JSON.stringify(lignes.map(function (l) { return l[k] === undefined ? null : l[k]; }))); });
+
+  // Progression (savedEp… / savedChap…) : seulement si ce navigateur ne l'a pas déjà
+  Object.keys(d.p || {}).forEach(function (k) {
+    if (!/^saved(Ep|Chap)(Name|Nb)\/catalogue\/[A-Za-z0-9\/_.%-]*$/.test(k) || localStorage.getItem(k) !== null) return;
+    var v = String(d.p[k]);
+    if (/Nb\//.test(k)) v = String(parseInt(v, 10) || 0); else v = JSON.stringify(texteOk((function () { try { return JSON.parse(v); } catch (e) { return v; } })()));
+    localStorage.setItem(k, v);
+  });
+
+  function lireBase(p) { try { return JSON.parse(localStorage.getItem(p + 'Base') || 'null'); } catch (e) { return null; } }
+  function fini(titre, texte, lien, libelle) {
+    $('titre').textContent = titre;
+    $('texte').textContent = texte;
+    var a = document.createElement('a'); a.className = 'bouton'; a.href = lien; a.textContent = libelle;
+    $('action').appendChild(a);
+  }
+
+  fetch('/api/get-data.php', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (g) {
+      if (!g || !g.logged_in) {
+        fini('Tes données sont arrivées sur anime-sama.tv',
+             'Connecte-toi avec ton pseudo habituel : tes listes et ton historique seront ajoutés à ton compte.',
+             '/login/', 'Se connecter');
+        return;
+      }
+      var colsH = {};
+      HISTO.forEach(function (k) { colsH[k.replace('histo', '').toLowerCase()] = lireTab(k); });
+      var corps = {
+        favorites: { nom: lireTab('favoriNom'), url: lireTab('favoriUrl'), img: lireTab('favoriImg') },
+        watchlist: { nom: lireTab('watchlistNom'), url: lireTab('watchlistUrl'), img: lireTab('watchlistImg') },
+        viewed: { nom: lireTab('vuNom'), url: lireTab('vuUrl'), img: lireTab('vuImg') },
+        history: colsH,
+        bases: { favorites: lireBase('favori'), watchlist: lireBase('watchlist'), viewed: lireBase('vu') }
+      };
+      return fetch('/api/merge-data.php', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps)
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        if (!res || !res.merged) throw new Error('fusion');
+        // 14/12/2026 : on reprend les listes du compte (comme updateListsFromServer dans js/defaut/defaut.js) :
+        // une œuvre retirée sur .tv (retrait daté) et encore présente dans les listes .to ne reste pas
+        // dans ce navigateur, où un envoi suivant (liste comparée à la base) la ferait revenir.
+        [['favorites', 'favori'], ['watchlist', 'watchlist'], ['viewed', 'vu']].forEach(function (p) {
+          var l = res.merged[p[0]];
+          if (!l || !Array.isArray(l.url)) return;
+          localStorage.setItem(p[1] + 'Nom', JSON.stringify(l.nom || []));
+          localStorage.setItem(p[1] + 'Url', JSON.stringify(l.url));
+          localStorage.setItem(p[1] + 'Img', JSON.stringify(l.img || []));
+          localStorage.setItem(p[1] + 'Base', JSON.stringify(l.url));
+        });
+        fini('C\'est fait !', 'Tes listes et ton historique de anime-sama.to ont été ajoutés à ton compte (' + (g.pseudo || '') + ').', '/', 'Continuer sur anime-sama.tv');
+      });
+    })
+    .catch(function () {
+      fini('Tes données sont arrivées sur anime-sama.tv',
+           'Elles sont gardées dans ce navigateur et seront ajoutées à ton compte à ta prochaine connexion.', '/', 'Continuer');
+    });
+})();
+</script>
+<script>window.__CF$cv$params={r:'a6de75c6dcf0d0b2',t:'MTc5NzkzNTUxOQ==',u:'01a29d4ed8657684bb9048e5afa0cbd7',ut:'CkAhQIJbxJlzjiqMJW-mDfZludwB7p4LCzA0FNai6w335CEK0tI8zc4hIuhTJUbmKZI8W_JSkAE1YnzQeAqVqXIVcI0uqfUXOVAoo10W0KnA7Z51Yh1uQGlo_IFJFk2sMncUPJodRI6DO-B_jCJotYG1nZ8IUiJEp56psN7Yfw3dVuJfEM6jjtAXzUxn6uK47A',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a6de75c6dcf0d0b2',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script></body>
+</html>

@@ -2,24 +2,29 @@ package com.perso.samatv.data
 
 import android.content.Context
 import android.os.SystemClock
+import com.perso.samatv.update.AppUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 
 /**
- * Anime-Sama moves between domains regularly (.fr -> .org -> .si -> .to ...). The live domain is
+ * Anime-Sama moves between domains regularly (.fr -> .org -> .si -> .to -> .tv ...). The live domain is
  * found, in order, from:
  *  1. the last domain that worked (remembered across launches),
- *  2. the official status page anime-sama.pw ("Accéder à Anime-Sama" link + its domain list),
- *  3. a built-in list of known domains, which redirect to the live one.
- * It is checked at launch, again whenever requests start failing, and requests that get redirected
- * to another Anime-Sama domain switch the app to it.
+ *  2. site.txt in the app's GitHub repository, which the maintainer can edit when the app no longer
+ *     finds the site on its own, without having to publish a new version,
+ *  3. the official status page anime-sama.pw ("Accéder à Anime-Sama" link + its domain list),
+ *  4. a built-in list of known domains, which redirect to the live one.
+ * A retired domain may instead send every page to an "Anime-Sama déménage sur …" page: the domain
+ * it names is followed. It is checked at launch, again whenever requests start failing, and requests
+ * that get redirected to another Anime-Sama domain switch the app to it.
  */
 class SiteConfig(context: Context, private val client: OkHttpClient) {
 
@@ -64,13 +69,23 @@ class SiteConfig(context: Context, private val client: OkHttpClient) {
             checked = true
             return@withLock
         }
-        val candidates = (statusPageCandidates() + KNOWN_DOMAINS).distinct()
+        val candidates = (siteFileCandidates() + statusPageCandidates() + KNOWN_DOMAINS).distinct()
         for (candidate in candidates) {
             val landed = probe(candidate) ?: continue
             save(landed)
             break
         }
         checked = true
+    }
+
+    /** The addresses listed in site.txt on GitHub (nothing if it can't be read). */
+    private suspend fun siteFileCandidates(): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            client.newCall(Request.Builder().url(SITE_FILE).build()).execute().use { response ->
+                if (!response.isSuccessful) return@use emptyList()
+                SitePages.parseSiteFile(response.body?.string().orEmpty())
+            }
+        }.getOrDefault(emptyList())
     }
 
     /** The official link first, then the domains the status page monitors. */
@@ -87,17 +102,22 @@ class SiteConfig(context: Context, private val client: OkHttpClient) {
         }.getOrDefault(emptyList())
     }
 
-    /** Returns "https://<host>" where [url] lands after redirects, if that is the real site. */
-    private suspend fun probe(url: String): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val body = response.peekBody(512 * 1024).string()
-                if (!body.contains("Anime-Sama", ignoreCase = true) || !body.contains("/catalogue")) return@use null
-                val landed = response.request.url
-                "${landed.scheme}://${landed.host}"
-            }
-        }.getOrNull()
+    /**
+     * Returns "https://<host>" where [url] lands after redirects, if that is the real site. A
+     * "moved to anime-sama.xx" page is followed to the domain it names (a few hops at most).
+     */
+    private suspend fun probe(url: String, hops: Int = 3): String? {
+        val (landed, body) = withContext(Dispatchers.IO) {
+            runCatching {
+                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    response.request.url to response.peekBody(512 * 1024).string()
+                }
+            }.getOrNull()
+        } ?: return null
+        if (SitePages.isSite(body)) return "${landed.scheme}://${landed.host}"
+        val next = SitePages.movedTo(body, landed.host) ?: return null
+        return if (hops > 0) probe(next, hops - 1) else null
     }
 
     private fun save(url: String) {
@@ -107,17 +127,56 @@ class SiteConfig(context: Context, private val client: OkHttpClient) {
 
     private companion object {
         const val KEY_BASE_URL = "base_url"
-        const val DEFAULT_BASE_URL = "https://anime-sama.to"
+        const val DEFAULT_BASE_URL = "https://anime-sama.tv"
         const val STATUS_PAGE = "https://anime-sama.pw/"
+        const val SITE_FILE = "https://raw.githubusercontent.com/${AppUpdater.REPOSITORY}/main/site.txt"
         /** `{ name: 'anime-sama.si' }` entries of the status page's domain table. */
         val STATUS_DOMAIN = Regex("""name:\s*['"]([a-z0-9.-]*anime-sama[a-z0-9.-]*)['"]""")
         val KNOWN_DOMAINS = listOf(
-            "https://anime-sama.si",
-            "https://anime-sama.to",
             "https://anime-sama.tv",
+            "https://anime-sama.to",
+            "https://anime-sama.si",
             "https://anime-sama.org",
             "https://anime-sama.fr",
             "https://anime-sama.eu",
         )
     }
+}
+
+/** Tells Anime-Sama's real pages apart from the other pages its domains can serve. */
+internal object SitePages {
+
+    /**
+     * A real page of the site: it names Anime-Sama and links to the catalogue. A parked or seized
+     * domain, or the "Anime-Sama déménage sur …" page of a retired one, does not link to it.
+     */
+    fun isSite(html: String): Boolean = html.contains("Anime-Sama", ignoreCase = true) && CATALOGUE_LINK.containsMatchIn(html)
+
+    /**
+     * The "https://<host>" of the Anime-Sama domain a page served on [fromHost] points to, e.g. the
+     * "Anime-Sama déménage sur anime-sama.tv" page every page of anime-sama.to redirects to since 13/12/2026.
+     */
+    fun movedTo(html: String, fromHost: String): String? {
+        if (!html.contains("Anime-Sama", ignoreCase = true)) return null
+        val from = fromHost.removePrefix("www.")
+        return SITE_URL.findAll(html)
+            .map { it.groupValues[1].lowercase().removePrefix("www.") }
+            .firstOrNull { it != from && it != "anime-sama.pw" }
+            ?.let { "https://$it" }
+    }
+
+    /**
+     * The addresses in site.txt: one per line, "https://anime-sama.tv" or just "anime-sama.tv";
+     * blank lines and "#" comments are ignored.
+     */
+    fun parseSiteFile(text: String): List<String> = text.lineSequence()
+        .map { it.substringBefore('#').trim() }
+        .filter { it.isNotEmpty() }
+        .mapNotNull { (if ("://" in it) it else "https://$it").toHttpUrlOrNull() }
+        .map { "${it.scheme}://${it.host}" }
+        .distinct()
+        .toList()
+
+    private val CATALOGUE_LINK = Regex("""href=["'][^"']*/catalogue""")
+    private val SITE_URL = Regex("""https?://((?:www\.)?anime-sama\.[a-z]{2,})(?![a-z0-9.-])""", RegexOption.IGNORE_CASE)
 }

@@ -68,7 +68,8 @@ class AnimeSamaRepository(
             val isAnimeSama = html.contains("Anime-Sama", ignoreCase = true)
             if (response.code == 404 && isAnimeSama) throw NotFoundException(url)
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} pour $url")
-            if (!isAnimeSama) throw IOException("$url ne renvoie plus Anime-Sama")
+            // Also catches the "Anime-Sama déménage sur …" page a retired domain sends every page to.
+            if (!SitePages.isSite(html)) throw IOException("$url ne renvoie plus Anime-Sama")
             site.adopt(response.request.url)
             Jsoup.parse(html, response.request.url.toString())
         }

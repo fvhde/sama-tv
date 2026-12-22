@@ -9,6 +9,10 @@ git push origin v0.3.0
 
 A few minutes later, the installed apps show "Mise à jour 0.3.0" on their home screen.
 
+## When Anime-Sama moves and the app doesn't follow
+
+The app finds the new address on its own when the old one redirects to it, shows a "we're moving to…" page, or when the status page [anime-sama.pw](https://anime-sama.pw) lists it. If none of that works, put the new address in [`site.txt`](site.txt) and push it to `main`. Installed apps read that file when they can't find the site, so no new version is needed.
+
 ## Signing key
 
 Android only installs an update over an app signed with the same key. The workflow signs with the key stored in these repository secrets:

@@ -1,0 +1,5 @@
+# Where Anime-Sama lives right now. The app reads this file when it can no longer find the site on
+# its own (the old address is dead and nothing points to the new one).
+# If that happens: put the new address below, commit and push to main. No new version is needed.
+# One address per line, tried in order.
+https://anime-sama.tv

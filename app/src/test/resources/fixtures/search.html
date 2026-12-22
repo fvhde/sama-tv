@@ -5,12 +5,9 @@
     <meta name="keywords" content="anime-sama, anime, scan, anime sama, vostfr, vf, streaming, streaming vostfr, streaming vf, sans pubs, streaming sans pubs, streaming scan">
     <meta name="description" content="Anime-Sama | Site de streaming et de catalogage pour animes et scans.">
     <title>Catalogue | Anime-Sama - Streaming et catalogage d'animes et scans.</title>
-    <link rel="canonical" href="https://anime-sama.to/catalogue/" />
+    <link rel="canonical" href="https://anime-sama.tv/catalogue/" />
 
     
-<meta name="clckd" content="b31ee4983505f8e76071e409d45ec9f4" />
-
-
 <!-- Meta Tags -->
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,7 +42,7 @@
 
 <!-- CSS -->
 <!-- Anti-miroirs : si la page s'affiche sur un domaine qui n'est pas le nôtre, retour au vrai site (liste : /config/domaines.php) -->
-<script>(function(){var ok=["anime-sama.to","anime-sama.tv","anime-sama.si","anime-sama.org"],h=location.hostname.replace(/^www\./,'');if(ok.indexOf(h)===-1&&!/^(localhost|127\.0\.0\.1)$/.test(h)){location.replace('https://anime-sama.to'+location.pathname+location.search+location.hash);}})();</script>
+<script>(function(){var ok=["anime-sama.to","anime-sama.tv","anime-sama.si","anime-sama.org"],h=location.hostname.replace(/^www\./,'');if(ok.indexOf(h)===-1&&!/^(localhost|127\.0\.0\.1)$/.test(h)){location.replace('https://anime-sama.tv'+location.pathname+location.search+location.hash);}})();</script>
 <link rel="preload" href="/fonts/outfit-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/tailwind.css?v=1792337070">
 <link rel="stylesheet" href="/css/defaut.css?v=1794182838">
@@ -54,18 +51,21 @@
 <script>try{var fondSite=localStorage.getItem('fondSite');if(fondSite)document.documentElement.setAttribute('data-fond',fondSite);}catch(e){}</script>
 <!-- jQuery & JS -->
 <script src="/js/libs/jquery.min.js?v=3.7.1"></script>
-<script defer src="/js/defaut/defaut.js?v=1795228758"></script>
+<script defer src="/js/defaut/defaut.js?v=1796229694"></script>
 <script defer src="/js/defaut/rangees.js?v=1792233832"></script>
 <!-- Cartes du site : menu ⋯ (Watchlist / Favoris / Vu) et webtoons en couleur -->
-<script defer src="/js/defaut/carte.js?v=1792420437"></script>
+<script defer src="/js/defaut/carte.js?v=1797841125"></script>
 <!-- Listes déroulantes du site (tri du catalogue, épisodes, lecteurs, chapitres…) -->
 <link rel="stylesheet" href="/css/deroulant.css?v=1792351032">
 <script defer src="/js/defaut/deroulant.js?v=1794435336"></script>
+<!-- Confort sur TV (14/12/2026) : navigation aux flèches de la télécommande, chargée SEULEMENT sur une TV
+     (ou forcée avec ?tv=1, retirée avec ?tv=0). Téléphones et ordinateurs ne chargent rien. -->
+<script>(function(){try{var q=location.search.match(/[?&]tv=([01])/);if(q)localStorage.setItem('asTV',q[1]);var f=localStorage.getItem('asTV');var tv=/SmartTV|SMART-TV|SmartHub|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|Android TV|GoogleTV|Google TV|AFT[A-Z]|CrKey|Viera|AQUOS|Roku|PhilipsTV|NETTV|VIDAA|Hisense|TitanOS/i.test(navigator.userAgent);if(f==='1'||(tv&&f!=='0')){var s=document.createElement('script');s.src='/js/defaut/tv.js?v=1797276251';document.head.appendChild(s);}}catch(e){}})();</script>
 <!-- La barre de défilement garde toujours sa place : la page ne se décale plus quand elle apparaît -->
 <style>html { scrollbar-gutter: stable; }</style>
 
 <!-- Enquête sur les pubs qui s'ouvrent toutes seules (inactif sauf ?debug_pub=1), avant Adcash -->
-<script src="/js/defaut/espion-pub.js?v=1792431616"></script>
+<script src="/js/defaut/espion-pub.js?v=1796299030"></script>
 <!-- Adcash -->
 <script>
 /* PUBLICITÉS ADCASH, ISOLÉES
@@ -107,6 +107,9 @@
         if (r) { el.setAttribute('data-adcash-zone', r); setTimeout(lancer, 0); }
     }
 
+    // 03/12/2026 : Onclicka COUPÉ à la demande (pop-ups signalés). Pour le remettre : false.
+    var ONCLICKA_COUPE = false;   // 21/12/2026 : Onclicka remis à la demande de l'utilisateur
+
     function lancer() {
         var zones = document.querySelectorAll('[data-adcash-zone]:not([data-adcash-lance]),[data-onclicka-zone]:not([data-adcash-lance])');
         for (var i = 0; i < zones.length; i++) {
@@ -114,6 +117,7 @@
             if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;   // caché (colonnes sur téléphone)
             // Onclicka (11/11/2026) : <div data-onclicka-zone="ID" data-taille="160x600" data-repli="zone Adcash">
             var oc = el.getAttribute('data-onclicka-zone');
+            if (oc && ONCLICKA_COUPE) { versRepli(el); continue; }   // emplacement laissé vide
             var z = oc || el.getAttribute('data-adcash-zone');
             var t = TAILLES[el.getAttribute('data-taille') || ZONES[z]] || TAILLES['300x250'];
             // Trop large pour l'écran (728×90 sur téléphone) : pas demandé… sauf data-ajuster, réduit à la largeur dispo
@@ -356,8 +360,8 @@
 </div>
 
     <link rel="stylesheet" href="/css/cards.css?v=1792233831">
-    <link rel="stylesheet" href="/css/catalogue.css?v=1794450403">
-    <script defer src="/js/defaut/catalogue.js?v=1794828339"></script>
+    <link rel="stylesheet" href="/css/catalogue.css?v=1796734257">
+    <script defer src="/js/defaut/catalogue.js?v=1796738981"></script>
 
 </head>
 
@@ -449,34 +453,40 @@
                                 </svg>
                             </div>
                             <div id="list_types" class="filter-content">
-                                        <label class="filter-checkbox-item checked">
+                                <p class="filter-note">Sur toutes les cases : 1 clic = avec, 2 clics = <span class="genre-note-exclu">sans</span> (en rouge), 3 clics = annulé.</p>
+                                        <label class="filter-checkbox-item genre-3etats checked">
             <input type="checkbox" class="filter-checkbox" name="type[]"
                    value="Anime"
                    checked />
+            <input type="hidden" name="type_ex[]" value="Anime" disabled />
             <span>Anime</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="type[]"
                    value="Scans"
                     />
+            <input type="hidden" name="type_ex[]" value="Scans" disabled />
             <span>Scans</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="type[]"
                    value="Webtoon"
                     />
-            <span>Webtoon</span>
+            <input type="hidden" name="type_ex[]" value="Webtoon" disabled />
+            <span>Webcomic</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="type[]"
                    value="Film"
                     />
+            <input type="hidden" name="type_ex[]" value="Film" disabled />
             <span>Film</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="type[]"
                    value="Autres"
                     />
+            <input type="hidden" name="type_ex[]" value="Autres" disabled />
             <span>Autres</span>
         </label>
                                     </div>
@@ -494,28 +504,32 @@
                                 </svg>
                             </div>
                             <div id="list_langues" class="filter-content">
-                                        <label class="filter-checkbox-item ">
+                                        <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="langue[]"
                    value="VOSTFR"
                     />
+            <input type="hidden" name="langue_ex[]" value="VOSTFR" disabled />
             <span>VOSTFR</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="langue[]"
                    value="VF"
                     />
+            <input type="hidden" name="langue_ex[]" value="VF" disabled />
             <span>VF</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="langue[]"
                    value="VASTFR"
                     />
+            <input type="hidden" name="langue_ex[]" value="VASTFR" disabled />
             <span>VASTFR</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="langue[]"
                    value="VCN"
                     />
+            <input type="hidden" name="langue_ex[]" value="VCN" disabled />
             <span>VCN</span>
         </label>
                                     </div>
@@ -533,16 +547,18 @@
                                 </svg>
                             </div>
                             <div id="list_current" class="filter-content">
-                                        <label class="filter-checkbox-item ">
+                                        <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="current[]"
                    value="En cours"
                     />
+            <input type="hidden" name="current_ex[]" value="En cours" disabled />
             <span>En cours</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="current[]"
                    value="Terminé"
                     />
+            <input type="hidden" name="current_ex[]" value="Terminé" disabled />
             <span>Terminé</span>
         </label>
                                     </div>
@@ -622,6 +638,27 @@
                             </div>
                         </div>
 
+                        <!-- NOTE ANILIST (02/12/2026) -->
+                        <div class="filter-group">
+                            <div class="filter-header" onclick="toggleFilter('note')">
+                                <svg class="filter-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+                                </svg>
+                                <span class="filter-title">Note AniList</span>
+                                <svg id="iconNote" class="filter-toggle-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                </svg>
+                            </div>
+                            <div id="list_note" class="filter-content">
+                                <div class="filter-range-inputs">
+                                    <input type="number" name="note_min" placeholder="Note minimum (ex : 8)" 
+                                        class="filter-range-input" min="0" max="10" step="0.1"
+                                        value="" />
+                                </div>
+                                <p class="filter-note">Notes des utilisateurs du site AniList, sur 10 (celle de l'anime, sinon celle du manga). Pour les avoir de la meilleure à la moins bonne : tri « Note AniList : les mieux notés ».</p>
+                            </div>
+                        </div>
+
                         <!-- GENRES -->
                         <div class="filter-group">
                             <div class="filter-header" onclick="toggleFilter('genres')">
@@ -644,659 +681,769 @@
                                         class="genre-search"
                                     />
                                 </div>
+                                <p class="filter-note">1 clic : avec ce genre. 2 clics : <span class="genre-note-exclu">sans ce genre</span> (en rouge). 3 clics : annulé.</p>
                                 <div id="genreList">
-                                            <label class="filter-checkbox-item ">
+                                            <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Action"
                     />
+            <input type="hidden" name="genre_ex[]" value="Action" disabled />
             <span>Action</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Adolescence"
                     />
+            <input type="hidden" name="genre_ex[]" value="Adolescence" disabled />
             <span>Adolescence</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Aliens / Extra-terrestres"
                     />
+            <input type="hidden" name="genre_ex[]" value="Aliens / Extra-terrestres" disabled />
             <span>Aliens / Extra-terrestres</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Amitié"
                     />
+            <input type="hidden" name="genre_ex[]" value="Amitié" disabled />
             <span>Amitié</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Amour"
                     />
+            <input type="hidden" name="genre_ex[]" value="Amour" disabled />
             <span>Amour</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Apocalypse"
                     />
+            <input type="hidden" name="genre_ex[]" value="Apocalypse" disabled />
             <span>Apocalypse</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Art"
                     />
+            <input type="hidden" name="genre_ex[]" value="Art" disabled />
             <span>Art</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Arts martiaux"
                     />
+            <input type="hidden" name="genre_ex[]" value="Arts martiaux" disabled />
             <span>Arts martiaux</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Assassinat"
                     />
+            <input type="hidden" name="genre_ex[]" value="Assassinat" disabled />
             <span>Assassinat</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Autre monde"
                     />
+            <input type="hidden" name="genre_ex[]" value="Autre monde" disabled />
             <span>Autre monde</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Aventure"
                     />
+            <input type="hidden" name="genre_ex[]" value="Aventure" disabled />
             <span>Aventure</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Combats"
                     />
+            <input type="hidden" name="genre_ex[]" value="Combats" disabled />
             <span>Combats</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Comédie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Comédie" disabled />
             <span>Comédie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Crime"
                     />
+            <input type="hidden" name="genre_ex[]" value="Crime" disabled />
             <span>Crime</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Cyberpunk"
                     />
+            <input type="hidden" name="genre_ex[]" value="Cyberpunk" disabled />
             <span>Cyberpunk</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Danse"
                     />
+            <input type="hidden" name="genre_ex[]" value="Danse" disabled />
             <span>Danse</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Démons"
                     />
+            <input type="hidden" name="genre_ex[]" value="Démons" disabled />
             <span>Démons</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Détective"
                     />
+            <input type="hidden" name="genre_ex[]" value="Détective" disabled />
             <span>Détective</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Donghua"
                     />
+            <input type="hidden" name="genre_ex[]" value="Donghua" disabled />
             <span>Donghua</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Dragon"
                     />
+            <input type="hidden" name="genre_ex[]" value="Dragon" disabled />
             <span>Dragon</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Drame"
                     />
+            <input type="hidden" name="genre_ex[]" value="Drame" disabled />
             <span>Drame</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Ecchi"
                     />
+            <input type="hidden" name="genre_ex[]" value="Ecchi" disabled />
             <span>Ecchi</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Ecole"
                     />
+            <input type="hidden" name="genre_ex[]" value="Ecole" disabled />
             <span>Ecole</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Elfe"
                     />
+            <input type="hidden" name="genre_ex[]" value="Elfe" disabled />
             <span>Elfe</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Enquête"
                     />
+            <input type="hidden" name="genre_ex[]" value="Enquête" disabled />
             <span>Enquête</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Famille"
                     />
+            <input type="hidden" name="genre_ex[]" value="Famille" disabled />
             <span>Famille</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Fantastique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Fantastique" disabled />
             <span>Fantastique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Fantasy"
                     />
+            <input type="hidden" name="genre_ex[]" value="Fantasy" disabled />
             <span>Fantasy</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Fantômes"
                     />
+            <input type="hidden" name="genre_ex[]" value="Fantômes" disabled />
             <span>Fantômes</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Futur"
                     />
+            <input type="hidden" name="genre_ex[]" value="Futur" disabled />
             <span>Futur</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Gastronomie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Gastronomie" disabled />
             <span>Gastronomie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Ghibli"
                     />
+            <input type="hidden" name="genre_ex[]" value="Ghibli" disabled />
             <span>Ghibli</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Guerre"
                     />
+            <input type="hidden" name="genre_ex[]" value="Guerre" disabled />
             <span>Guerre</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Harcèlement"
                     />
+            <input type="hidden" name="genre_ex[]" value="Harcèlement" disabled />
             <span>Harcèlement</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Harem"
                     />
+            <input type="hidden" name="genre_ex[]" value="Harem" disabled />
             <span>Harem</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Harem inversé"
                     />
+            <input type="hidden" name="genre_ex[]" value="Harem inversé" disabled />
             <span>Harem inversé</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Histoire"
                     />
+            <input type="hidden" name="genre_ex[]" value="Histoire" disabled />
             <span>Histoire</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Historique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Historique" disabled />
             <span>Historique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Homosexualité"
                     />
+            <input type="hidden" name="genre_ex[]" value="Homosexualité" disabled />
             <span>Homosexualité</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Horreur"
                     />
+            <input type="hidden" name="genre_ex[]" value="Horreur" disabled />
             <span>Horreur</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Isekai"
                     />
+            <input type="hidden" name="genre_ex[]" value="Isekai" disabled />
             <span>Isekai</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Jeunesse"
                     />
+            <input type="hidden" name="genre_ex[]" value="Jeunesse" disabled />
             <span>Jeunesse</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Jeux"
                     />
+            <input type="hidden" name="genre_ex[]" value="Jeux" disabled />
             <span>Jeux</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Jeux vidéo"
                     />
+            <input type="hidden" name="genre_ex[]" value="Jeux vidéo" disabled />
             <span>Jeux vidéo</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Josei"
                     />
+            <input type="hidden" name="genre_ex[]" value="Josei" disabled />
             <span>Josei</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Journalisme"
                     />
+            <input type="hidden" name="genre_ex[]" value="Journalisme" disabled />
             <span>Journalisme</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Kaï"
                     />
+            <input type="hidden" name="genre_ex[]" value="Kaï" disabled />
             <span>Kaï</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="LGBT+"
                     />
+            <input type="hidden" name="genre_ex[]" value="LGBT+" disabled />
             <span>LGBT+</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Mafia"
                     />
+            <input type="hidden" name="genre_ex[]" value="Mafia" disabled />
             <span>Mafia</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Magical girl"
                     />
+            <input type="hidden" name="genre_ex[]" value="Magical girl" disabled />
             <span>Magical girl</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Magie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Magie" disabled />
             <span>Magie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Maladie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Maladie" disabled />
             <span>Maladie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Mariage"
                     />
+            <input type="hidden" name="genre_ex[]" value="Mariage" disabled />
             <span>Mariage</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Mature"
                     />
+            <input type="hidden" name="genre_ex[]" value="Mature" disabled />
             <span>Mature</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Mechas"
                     />
+            <input type="hidden" name="genre_ex[]" value="Mechas" disabled />
             <span>Mechas</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Médiéval"
                     />
+            <input type="hidden" name="genre_ex[]" value="Médiéval" disabled />
             <span>Médiéval</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Militaire"
                     />
+            <input type="hidden" name="genre_ex[]" value="Militaire" disabled />
             <span>Militaire</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Monde virtuel"
                     />
+            <input type="hidden" name="genre_ex[]" value="Monde virtuel" disabled />
             <span>Monde virtuel</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Monstres"
                     />
+            <input type="hidden" name="genre_ex[]" value="Monstres" disabled />
             <span>Monstres</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Musique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Musique" disabled />
             <span>Musique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Mystère"
                     />
+            <input type="hidden" name="genre_ex[]" value="Mystère" disabled />
             <span>Mystère</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Nekketsu"
                     />
+            <input type="hidden" name="genre_ex[]" value="Nekketsu" disabled />
             <span>Nekketsu</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Ninjas"
                     />
+            <input type="hidden" name="genre_ex[]" value="Ninjas" disabled />
             <span>Ninjas</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Nostalgie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Nostalgie" disabled />
             <span>Nostalgie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Paranormal"
                     />
+            <input type="hidden" name="genre_ex[]" value="Paranormal" disabled />
             <span>Paranormal</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Philosophie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Philosophie" disabled />
             <span>Philosophie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Pirates"
                     />
+            <input type="hidden" name="genre_ex[]" value="Pirates" disabled />
             <span>Pirates</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Police"
                     />
+            <input type="hidden" name="genre_ex[]" value="Police" disabled />
             <span>Police</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Politique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Politique" disabled />
             <span>Politique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Post-apocalyptique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Post-apocalyptique" disabled />
             <span>Post-apocalyptique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Pouvoirs psychiques"
                     />
+            <input type="hidden" name="genre_ex[]" value="Pouvoirs psychiques" disabled />
             <span>Pouvoirs psychiques</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Préhistoire"
                     />
+            <input type="hidden" name="genre_ex[]" value="Préhistoire" disabled />
             <span>Préhistoire</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Prison"
                     />
+            <input type="hidden" name="genre_ex[]" value="Prison" disabled />
             <span>Prison</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Psychologique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Psychologique" disabled />
             <span>Psychologique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Quotidien"
                     />
+            <input type="hidden" name="genre_ex[]" value="Quotidien" disabled />
             <span>Quotidien</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Religion"
                     />
+            <input type="hidden" name="genre_ex[]" value="Religion" disabled />
             <span>Religion</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Réincarnation / Transmigration"
                     />
+            <input type="hidden" name="genre_ex[]" value="Réincarnation / Transmigration" disabled />
             <span>Réincarnation / Transmigration</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Romance"
                     />
+            <input type="hidden" name="genre_ex[]" value="Romance" disabled />
             <span>Romance</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Samouraïs"
                     />
+            <input type="hidden" name="genre_ex[]" value="Samouraïs" disabled />
             <span>Samouraïs</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="School Life"
                     />
+            <input type="hidden" name="genre_ex[]" value="School Life" disabled />
             <span>School Life</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Science-Fantasy"
                     />
+            <input type="hidden" name="genre_ex[]" value="Science-Fantasy" disabled />
             <span>Science-Fantasy</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Science-fiction"
                     />
+            <input type="hidden" name="genre_ex[]" value="Science-fiction" disabled />
             <span>Science-fiction</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Scientifique"
                     />
+            <input type="hidden" name="genre_ex[]" value="Scientifique" disabled />
             <span>Scientifique</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Seinen"
                     />
+            <input type="hidden" name="genre_ex[]" value="Seinen" disabled />
             <span>Seinen</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Shôjo"
                     />
+            <input type="hidden" name="genre_ex[]" value="Shôjo" disabled />
             <span>Shôjo</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Shôjo-Ai"
                     />
+            <input type="hidden" name="genre_ex[]" value="Shôjo-Ai" disabled />
             <span>Shôjo-Ai</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Shônen"
                     />
+            <input type="hidden" name="genre_ex[]" value="Shônen" disabled />
             <span>Shônen</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Shônen-Ai"
                     />
+            <input type="hidden" name="genre_ex[]" value="Shônen-Ai" disabled />
             <span>Shônen-Ai</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Slice of Life"
                     />
+            <input type="hidden" name="genre_ex[]" value="Slice of Life" disabled />
             <span>Slice of Life</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Société"
                     />
+            <input type="hidden" name="genre_ex[]" value="Société" disabled />
             <span>Société</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Sport"
                     />
+            <input type="hidden" name="genre_ex[]" value="Sport" disabled />
             <span>Sport</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Super pouvoirs"
                     />
+            <input type="hidden" name="genre_ex[]" value="Super pouvoirs" disabled />
             <span>Super pouvoirs</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Super-héros"
                     />
+            <input type="hidden" name="genre_ex[]" value="Super-héros" disabled />
             <span>Super-héros</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Surnaturel"
                     />
+            <input type="hidden" name="genre_ex[]" value="Surnaturel" disabled />
             <span>Surnaturel</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Survie"
                     />
+            <input type="hidden" name="genre_ex[]" value="Survie" disabled />
             <span>Survie</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Survival game"
                     />
+            <input type="hidden" name="genre_ex[]" value="Survival game" disabled />
             <span>Survival game</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Technologies"
                     />
+            <input type="hidden" name="genre_ex[]" value="Technologies" disabled />
             <span>Technologies</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Thriller"
                     />
+            <input type="hidden" name="genre_ex[]" value="Thriller" disabled />
             <span>Thriller</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Tournois"
                     />
+            <input type="hidden" name="genre_ex[]" value="Tournois" disabled />
             <span>Tournois</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Travail"
                     />
+            <input type="hidden" name="genre_ex[]" value="Travail" disabled />
             <span>Travail</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Vampires"
                     />
+            <input type="hidden" name="genre_ex[]" value="Vampires" disabled />
             <span>Vampires</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Vengeance"
                     />
+            <input type="hidden" name="genre_ex[]" value="Vengeance" disabled />
             <span>Vengeance</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Voyage"
                     />
+            <input type="hidden" name="genre_ex[]" value="Voyage" disabled />
             <span>Voyage</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Voyage temporel"
                     />
+            <input type="hidden" name="genre_ex[]" value="Voyage temporel" disabled />
             <span>Voyage temporel</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Webcomic"
                     />
+            <input type="hidden" name="genre_ex[]" value="Webcomic" disabled />
             <span>Webcomic</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Yakuza"
                     />
+            <input type="hidden" name="genre_ex[]" value="Yakuza" disabled />
             <span>Yakuza</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Yaoi"
                     />
+            <input type="hidden" name="genre_ex[]" value="Yaoi" disabled />
             <span>Yaoi</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Yokai"
                     />
+            <input type="hidden" name="genre_ex[]" value="Yokai" disabled />
             <span>Yokai</span>
         </label>
-                <label class="filter-checkbox-item ">
+                <label class="filter-checkbox-item genre-3etats ">
             <input type="checkbox" class="filter-checkbox" name="genre[]"
                    value="Yuri"
                     />
+            <input type="hidden" name="genre_ex[]" value="Yuri" disabled />
             <span>Yuri</span>
         </label>
                                         </div>
@@ -1318,7 +1465,7 @@
                         <input 
                             type="text" 
                             name="search" 
-                            placeholder="Rechercher un titre..." 
+                            placeholder="Titre, studio ou auteur..." 
                             class="searchbar-input"
                             id="catalogueRecherche"
                             autocomplete="off"
@@ -1341,6 +1488,7 @@
                                                                     <option value="ancien">Sortie : les plus anciennes</option>
                                                                     <option value="episodes">Nombre d'épisodes</option>
                                                                     <option value="chapitres">Nombre de chapitres</option>
+                                                                    <option value="note">Note AniList : les mieux notés</option>
                                                             </select>
                         </label>
 
@@ -1367,7 +1515,27 @@
 
                     <!-- CATALOGUE -->
                     <div id="list_catalog" class="overflow-y-scroll">
-                        <script>(function(){if(window.asInfoCourte)return;var M=/(^|\s)(Épisodes?|Episodes?|Chapitres?)\s+/gi;function trop(s){return s.scrollWidth>s.clientWidth+1;}function f(s){var l=s.dataset.long||(s.dataset.long=s.textContent);if(s.textContent!==l)s.textContent=l;if(!trop(s)||!M.test(l))return;M.lastIndex=0;s.title=l;s.textContent=l.replace(M,function(a,e,m){return e+(/^c/i.test(m)?"Ch. ":"Ép. ");});if(trop(s))s.textContent=l.replace(M,"$1");}function tout(n){document.querySelectorAll(".as-carte-info>span:not(.as-carte-temps)"+(n?":not([data-long])":"")).forEach(f);}window.asInfoCourte=tout;var t;function go(){tout();addEventListener("resize",function(){clearTimeout(t);t=setTimeout(tout,150);});addEventListener("load",function(){tout();});new MutationObserver(function(){clearTimeout(t);t=setTimeout(function(){tout(1);},100);}).observe(document.body,{childList:true,subtree:true});}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else go();})();</script><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto/" data-cat="oeuvre" data-nom="Naruto  " data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto.jpg"><a class="as-carte-lien" href="https://anime-sama.to/catalogue/naruto/" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto  ">Naruto  </h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto-shippuden/" data-cat="oeuvre" data-nom="Naruto Shippuden" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto-shippuden.jpg"><a class="as-carte-lien" href="https://anime-sama.to/catalogue/naruto-shippuden" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto-shippuden.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto Shippuden">Naruto Shippuden</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto-sd-rock-lee/" data-cat="oeuvre" data-nom="Naruto SD Rock Lee" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto-sd-rock-lee.jpg"><a class="as-carte-lien" href="https://anime-sama.to/catalogue/naruto-sd-rock-lee" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto-sd-rock-lee.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto SD Rock Lee">Naruto SD Rock Lee</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/sasuke-retsuden/" data-cat="oeuvre" data-nom="Sasuke Retsuden" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/sasuke-retsuden.jpg"><a class="as-carte-lien" href="https://anime-sama.to/catalogue/sasuke-retsuden" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/sasuke-retsuden.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Sasuke Retsuden">Sasuke Retsuden</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/boruto/" data-cat="oeuvre" data-nom="Boruto" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/boruto.jpg"><a class="as-carte-lien" href="https://anime-sama.to/catalogue/boruto/" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/boruto.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Boruto">Boruto</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div>                    </div>
+                        <script>(function(){if(window.asInfoCourte)return;
+var E=/(^|\s)[ÉE]pisodes?\s+/gi,C=/(^|\s)Chapitres?\s+/gi,tel=matchMedia("(max-width:767px)"),R=document.createRange();
+function trop(s){R.selectNodeContents(s);return R.getBoundingClientRect().width>s.getBoundingClientRect().width+0.02;}
+function f(s){
+var l=s.dataset.long||(s.dataset.long=s.textContent),ep=l.replace(E,"$1Ép. "),c=ep.replace(C,"$1Ch. ");
+if(c===l)return;
+var p=c.replace(/Saison\s+(?=\d)/gi,"S.").replace(/Partie\s+(?=\d)/gi,"P.");
+var v=[tel.matches&&s.closest(".planning-card")?ep:l,c,p,p.replace(/(Ép|Ch)\. /g,"")];
+var b=s.parentNode;b.style.flexWrap="";
+function essai(){for(var i=0;i<v.length;i++){if(s.textContent!==v[i])s.textContent=v[i];if(!trop(s))return true;}return false;}
+if(!essai()){b.style.flexWrap="wrap";essai();}
+if(s.textContent!==l)s.title=l;else s.removeAttribute("title");}
+var ro=window.ResizeObserver?new ResizeObserver(function(x){x.forEach(function(e){f(e.target);});}):null;
+function tout(n){document.querySelectorAll(".as-carte-info>span:not(.as-carte-temps)"+(n?":not([data-long])":"")).forEach(function(s){f(s);if(ro)ro.observe(s);});}
+window.asInfoCourte=tout;var t;
+function go(){tout();
+addEventListener("resize",function(){clearTimeout(t);t=setTimeout(tout,150);});
+addEventListener("load",function(){tout();});
+if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",function(){tout();});
+var m;new MutationObserver(function(){clearTimeout(m);m=setTimeout(function(){tout(1);},100);}).observe(document.body,{childList:true,subtree:true});}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else go();})();</script><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto/" data-cat="oeuvre" data-nom="Naruto  " data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto.jpg"><a class="as-carte-lien" href="https://anime-sama.tv/catalogue/naruto/" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto  ">Naruto  </h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto-shippuden/" data-cat="oeuvre" data-nom="Naruto Shippuden" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto-shippuden.jpg"><a class="as-carte-lien" href="https://anime-sama.tv/catalogue/naruto-shippuden" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto-shippuden.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto Shippuden">Naruto Shippuden</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/naruto-sd-rock-lee/" data-cat="oeuvre" data-nom="Naruto SD Rock Lee" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/naruto-sd-rock-lee.jpg"><a class="as-carte-lien" href="https://anime-sama.tv/catalogue/naruto-sd-rock-lee" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/naruto-sd-rock-lee.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Naruto SD Rock Lee">Naruto SD Rock Lee</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/sasuke-retsuden/" data-cat="oeuvre" data-nom="Sasuke Retsuden" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/sasuke-retsuden.jpg"><a class="as-carte-lien" href="https://anime-sama.tv/catalogue/sasuke-retsuden" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/sasuke-retsuden.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Sasuke Retsuden">Sasuke Retsuden</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div><div class="as-carte as-carte-oeuvre" data-url="/catalogue/boruto/" data-cat="oeuvre" data-nom="Boruto" data-img="https://raw.githubusercontent.com/Anime-Sama/IMG/img/contenu/boruto.jpg"><a class="as-carte-lien" href="https://anime-sama.tv/catalogue/boruto/" draggable="false"><div class="as-carte-image"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/contenu/thumb/boruto.webp" alt="" loading="lazy" decoding="async" draggable="false"></div><div class="as-carte-badges"><span class="as-badge as-badge-anime">Anime</span><span class="as-badge as-badge-scan">Scans</span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_jp.png" alt="VOSTFR" title="VOSTFR" loading="lazy"></span><span class="as-drapeau"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/flag_fr.png" alt="VF" title="VF" loading="lazy"></span></div><div class="as-carte-texte"><h3 class="as-carte-titre" title="Boruto">Boruto</h3></div></a><button class="pf-carte-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Actions" title="Actions"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" /></svg></button></div>                    </div>
 
                     <!-- PAGINATION -->
                     <div id="list_pagination">
@@ -1382,37 +1550,42 @@
     </form>
 
     <div id="blocBottom" class="flex flex-col items-center justify-center gap-4 mt-10">
-			<!-- <p class="text-sm text-white text-center font-medium opacity-50 pb-2">Cliquer sur une pub est le meilleur moyen de nous soutenir.</p> -->
+			<p class="text-sm text-white text-center font-medium opacity-50 pb-2">Cliquer sur une pub est le meilleur moyen de nous soutenir.</p>
 			
 			<div id="squBot" style="margin-top:5px;" class="ad-container">
-				<!-- <span class="ad-label">Publicité</span> -->
+				<span class="ad-label">Publicité</span>
 				<div class="ad-content sm:inline-flex items-center justify-center pt-1">
-					<!-- <a href="https://korbo.fr/?utm_source=anime-sama&utm_medium=banniere&utm_campaign=liste-sq" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_liste_carre.png" alt="Korbo - Square liste" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
-					<!-- <div data-pub-suivi="a-zzz"><iframe class="pub-btag" src="/pub/cadre-btag.html?h=a-zzz&amp;z=7809940&amp;t=300x250" width="300" height="250" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:300px;height:250px;max-width:none"></iframe></div> -->
-					<!-- <a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_square.jpg" alt="Eneba - Jeux moins chers" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
-					<!-- <div class="pub-ordi"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div> -->
-					<!-- <div class="pub-ordi"><div data-adcash-zone="8653002" data-taille="300x250"></div></div> -->
+					<a href="https://korbo.fr/?utm_source=anime-sama&utm_medium=banniere&utm_campaign=liste-sq" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_liste_carre.png" alt="Korbo - Square liste" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a>
+					<div data-pub-suivi="a-zzz"><iframe class="pub-btag" src="/pub/cadre-btag.html?h=a-zzz&amp;z=7809940&amp;t=300x250" width="300" height="250" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:300px;height:250px;max-width:none"></iframe></div>
+					<!--<a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_square.jpg" alt="Eneba - Jeux moins chers" loading="lazy" width="300" height="300" style="max-width:100%; height:auto; border-radius:6px;"></a>-->
+					<div class="pub-ordi"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div>
+					<!-- 30/11/2026 Adcash coupé (pops) : <div class="pub-ordi"><div data-adcash-zone="8653002" data-taille="300x250"></div></div> -->
 					<!-- Téléphone : nouvelle zone 300×250 -->
-					<!-- <div class="pub-tel"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div> -->
-					<!-- <div class="pub-tel"><div data-adcash-zone="12424246" data-taille="300x250"></div></div> -->
+					<div class="pub-tel"><div data-onclicka-zone="6155200" data-taille="300x250"></div></div>
+					<!-- 04/12/2026 : Clickadu 300×250 (ordinateur et téléphone), à la suite d'Onclicka.
+					     06/12 retiré (pubs +18), 07/12 remis : Clickadu dit avoir retiré les pubs adultes de nos zones -->
+					<!-- 19/12/2026 Clickadu retiré (ne rapporte rien) : <div class="ad-content flex items-center justify-center mt-2"><div data-clickadu="2171019"></div></div> -->
+					<!-- 30/11/2026 Adcash coupé (pops) : <div class="pub-tel"><div data-adcash-zone="12424246" data-taille="300x250"></div></div> -->
 				</div>
 			</div>
 
 			<div id="bannBot" class="ad-container">
-				<!-- <span class="ad-label">Publicité</span> -->
-					<!-- <a href="https://korbo.fr/jeux/animedle?utm_source=anime-sama&utm_medium=banniere&utm_campaign=animedle-lb" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_animedle_leaderboard.png" alt="Korbo - Leaderboard Animedle" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
-				<!-- <span class="ad-label mt-2">Publicité</span> -->
-					<!-- <a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_leaderboard.jpg" alt="Eneba - Jeux moins chers" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
-				<!-- <span class="ad-label mt-2">Publicité</span> -->
-					<!-- <iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe> -->
-				<!-- <span class="ad-label mt-2">Publicité</span> -->
-					<!-- <div class="ad-content flex items-center justify-center mt-2"><div data-adcash-zone="8653014"></div></div> -->
+				<span class="ad-label">Publicité</span>
+					<a href="https://korbo.fr/jeux/animedle?utm_source=anime-sama&utm_medium=banniere&utm_campaign=animedle-lb" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_animedle_leaderboard.png" alt="Korbo - Leaderboard Animedle" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>
+				<!--<span class="ad-label mt-2">Publicité</span>
+					<a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_leaderboard.jpg" alt="Eneba - Jeux moins chers" width="728" height="90" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>-->
+				<span class="ad-label mt-2">Publicité</span>
+					<iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe>
+				<span class="ad-label mt-2">Publicité</span>
+					<!-- 30/11/2026 Adcash coupé (pops) : <div class="ad-content flex items-center justify-center mt-2"><div data-adcash-zone="8653014"></div></div> -->
 					<!-- Ordinateur : leaderboard Onclicka 728×90 en plus (19/11/2026) ; replié si vide, ignoré si l'écran est trop étroit -->
-					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-ordi"><div data-onclicka-zone="6155199" data-taille="728x90"></div></div> -->
-					<!-- Téléphone : la 728×90 ne rentre pas, à la place une 300×100 -->
-					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424238" data-taille="300x100"></div></div> -->
+					<div class="ad-content flex items-center justify-center mt-2 pub-ordi"><div data-onclicka-zone="6155199" data-taille="728x90"></div></div>
+					<!-- 04/12/2026 : Clickadu 728×90 (ordinateur seulement), à la suite d'Onclicka -->
+					<!-- 19/12/2026 Clickadu retiré (ne rapporte rien) : <div class="ad-content flex items-center justify-center mt-2 pub-ordi"><div data-clickadu="2171017"></div></div> -->
+										<!-- Téléphone : la 728×90 ne rentre pas, à la place une 300×100 -->
+					<!-- 30/11/2026 Adcash coupé (pops) : <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424238" data-taille="300x100"></div></div> -->
 					<!-- Téléphone : 250×250 Adcash en plus (18/11/2026) -->
-					<!-- <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424242" data-taille="250x250"></div></div> -->
+					<!-- 30/11/2026 Adcash coupé (pops) : <div class="ad-content flex items-center justify-center mt-2 pub-tel"><div data-adcash-zone="12424242" data-taille="250x250"></div></div> -->
 			</div>
 		</div>
 
@@ -1420,10 +1593,10 @@
 	
 	<!-- Bannière collée en bas de l'écran, téléphone et tablette uniquement (cachée à partir de lg) -->
 	<div id="pubCollee" class="lg:hidden" hidden>
-		<!-- <span class="pc-label">Publicité</span> -->
+		<span class="pc-label">Publicité</span>
 		<button type="button" class="pc-fermer" aria-label="Fermer la publicité">&times;</button>
 		<div class="pc-contenu">
-			<!-- <iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe> -->
+			<iframe class="pub-btag" src="/pub/cadre-btag.html?h=aqle3&amp;z=12228087&amp;t=728x90" width="728" height="90" title="Publicité" scrolling="no" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;display:block;margin:0 auto;width:728px;height:90px;max-width:none"></iframe>
 			<!-- <div class="pc-adcash" data-adcash-zone="12424250" data-taille="468x60" data-ajuster></div>-->
 			<!--<a class="pc-repli" href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank" rel="sponsored noopener"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_leaderboard.jpg" alt="Eneba - Jeux moins chers" width="728" height="90"></a>-->
 		</div>
@@ -1452,11 +1625,10 @@
 		window.addEventListener('resize', ajuster);
 	})();
 	</script>
-	<!--
 	<script>
 	(function () {
 		var b = document.getElementById('pubCollee');
-		if (!b || window.innerWidth >= 1024) return;
+		if (!b || !b.querySelector('.pc-contenu iframe, .pc-contenu [data-adcash-zone], .pc-contenu [data-onclicka-zone]') || window.innerWidth >= 1024) return;   // rien dedans : pas de bandeau vide
 		try { if (sessionStorage.getItem('pc-ferme')) return; } catch (e) {}
 		b.hidden = false;
 		document.body.classList.add('pc-on');
@@ -1471,14 +1643,13 @@
 		});
 	})();
 	</script>
-	-->
 
 	<div id="sousBlocRight" style="margin-top: 600px; margin-left: 30px;" class="hidden lg:block">
 		<div id="bannRight" class="ad-container">
-			<!-- <span class="ad-label">Publicité</span> -->
-			<!-- <a href="https://korbo.fr/jeux/blind-test?utm_source=anime-sama&utm_medium=banniere&utm_campaign=blindtest-sky" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_blindtest_skyscraper.png" alt="Korbo - Skyscraper Blindtest" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a> -->
-			<!-- <div class="ad-content"><div data-onclicka-zone="6155198" data-taille="160x600"></div></div> -->
-			<!-- <div class="ad-content"><div data-adcash-zone="8653006" data-taille="160x600"></div></div> -->
+			<span class="ad-label">Publicité</span>
+			<a href="https://korbo.fr/jeux/blind-test?utm_source=anime-sama&utm_medium=banniere&utm_campaign=blindtest-sky" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/korbo_blindtest_skyscraper.png" alt="Korbo - Skyscraper Blindtest" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>
+			<div class="ad-content"><div data-onclicka-zone="6155198" data-taille="160x600"></div></div>
+			<!-- 30/11/2026 Adcash coupé (pops) : <div class="ad-content"><div data-adcash-zone="8653006" data-taille="160x600"></div></div> -->
 			<!--<a href="https://www.eneba.com/fr/?af_id=Leynoor&currency=EUR&region=global" target="_blank"><img src="https://cdn.jsdelivr.net/gh/Anime-Sama/IMG@img/autres/eneba_skyscraper.jpg" alt="Eneba - Jeux moins chers" loading="lazy" style="max-width:100%; height:auto; border-radius:6px;"></a>-->
 		</div>
 	</div>
@@ -1486,7 +1657,7 @@
 	
 </div>
 
-<script>window.__CF$cv$params={r:'a6337e8068d9bb22',t:'MTc5NjE0MjgxMg==',u:'01a232744d7c7536ba77594fb903fa6b',ut:'sAeEjD3suEfaWMtaHGpC6EOwVaqyLl0o3rSjnGXyC3s-1796142812-1.2.1.1-lMaY6ws_UdMOof8EV_dGMyceuOY.H554yOxCpSqL9k.vpnQyF9T4PSKEPS_Xpdzdzzx3yra2mncmLz3TAtANyAnjgUGBQJhMA0oRC2P0LeU',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a6337e8068d9bb22',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script></body>
+<script>window.__CF$cv$params={r:'a6de76850e419e48',t:'MTc5NzkzNTU1MA==',u:'01a29d4f506275ec9b5fb34ea86ceab0',ut:'CkuteBRkRO2-JaxypWf0jluZ4OjUoqTWXwq7XU2mTGd7mwuajFUMT-gF6KbX8ngoNQ_SCLulqrarflw5FichLahJsQdKeANd5VvCntbQvkDB2FgElKG02d7ti9QxOCDGZSj9I7weHwfQkBHlPKFQhz-BZi2jZ9WGPfioJWGsWR145Sx_cPm-4EuLQs04eUEdZA',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a6de76850e419e48',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script></body>
 
 <footer>
     <footer class="asn-footer" role="contentinfo" aria-label="Pied de page site">

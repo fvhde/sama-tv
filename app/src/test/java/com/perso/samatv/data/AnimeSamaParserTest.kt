@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Runs the parsers on pages saved from anime-sama.to (Dec 2026). */
+/** Runs the parsers on pages saved from anime-sama.tv (22/12/2026). */
 class AnimeSamaParserTest {
 
     private fun fixture(name: String, url: String): Document {
@@ -17,7 +17,7 @@ class AnimeSamaParserTest {
 
     @Test
     fun home() {
-        val home = AnimeSamaParser.home(fixture("home.html", "https://anime-sama.to/"))
+        val home = AnimeSamaParser.home(fixture("home.html", "https://anime-sama.tv/"))
         println("hero: " + home.hero.map { "${it.title} -> ${it.slug}/${it.seasonPath}" })
         home.sections.forEach { s -> println("section '${s.title}': ${s.items.size} — ${s.items.take(3).map { "${it.title} [${it.seasonPath}] ${it.subtitle}" }}") }
 
@@ -33,19 +33,19 @@ class AnimeSamaParserTest {
 
     @Test
     fun catalogue() {
-        val page = AnimeSamaParser.catalogue(fixture("catalogue.html", "https://anime-sama.to/catalogue/"), 1)
+        val page = AnimeSamaParser.catalogue(fixture("catalogue.html", "https://anime-sama.tv/catalogue/"), 1)
         println("catalogue: ${page.items.size} items, hasNext=${page.hasNext}, first=${page.items.take(3)}")
         assertTrue(page.items.size > 10)
         assertTrue(page.hasNext)
 
-        val search = AnimeSamaParser.catalogue(fixture("search.html", "https://anime-sama.to/catalogue/?search=naruto"), 1)
+        val search = AnimeSamaParser.catalogue(fixture("search.html", "https://anime-sama.tv/catalogue/?search=naruto"), 1)
         println("search naruto: ${search.items.map { it.title }}")
         assertTrue(search.items.any { it.slug == "naruto" })
     }
 
     @Test
     fun details() {
-        val d = AnimeSamaParser.details(fixture("one-piece.html", "https://anime-sama.to/catalogue/one-piece/"), "one-piece")
+        val d = AnimeSamaParser.details(fixture("one-piece.html", "https://anime-sama.tv/catalogue/one-piece/"), "one-piece")
         println("details: ${d.title} | ${d.meta} | ${d.genres} | backdrop=${d.backdropUrl} | thumb=${d.thumbUrl}")
         d.seasons.forEach { println("  season ${it.name} -> ${it.path}") }
 
@@ -59,7 +59,7 @@ class AnimeSamaParserTest {
 
     @Test
     fun episodes() {
-        val url = "https://anime-sama.to/catalogue/one-piece/saison11/vostfr/"
+        val url = "https://anime-sama.tv/catalogue/one-piece/saison11/vostfr/"
         val eps = AnimeSamaParser.episodes(fixture("one-piece-saison11-vostfr.html", url), url)!!
         println("episodes: ${eps.labels.size} (${eps.labels.first()} .. ${eps.labels.last()}), players=${eps.players}")
 
