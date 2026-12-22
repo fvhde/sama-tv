@@ -14,6 +14,9 @@ import com.perso.samatv.data.EpisodeArtRepository
 import com.perso.samatv.data.MalIdResolver
 import com.perso.samatv.data.SkipTimesRepository
 import com.perso.samatv.data.sync.SyncManager
+import com.perso.samatv.download.Downloads
+import com.perso.samatv.download.ScanDownloads
+import com.perso.samatv.data.ReadStore
 import com.perso.samatv.tv.WatchNextPublisher
 import com.perso.samatv.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +69,29 @@ object Services {
     lateinit var updater: AppUpdater
         private set
 
+    private lateinit var app: Application
+
+    /** Created on first use (main thread): opens the downloads' database and files. */
+    val downloads: Downloads by lazy { Downloads(app) }
+    val scanDownloads: ScanDownloads by lazy { ScanDownloads(app) }
+
+    /** Whether the device has a network at all (downloads still play without one). */
+    fun isOnline(): Boolean {
+        val manager = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return false
+        return manager.getNetworkCapabilities(network)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    /** Android TV / Google TV: no offline downloads there (it's always at home, on the network). */
+    val isTv: Boolean by lazy {
+        (app.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
+    val reading: ReadStore by lazy { ReadStore(app) }
+
     fun init(app: Application) {
+        this.app = app
         site = SiteConfig(app, Http.client)
         repo = AnimeSamaRepository(Http.client, site)
         library = LibraryStore(app)

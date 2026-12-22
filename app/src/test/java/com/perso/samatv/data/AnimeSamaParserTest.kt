@@ -23,7 +23,10 @@ class AnimeSamaParserTest {
 
         assertTrue(home.hero.isNotEmpty())
         assertTrue(home.hero.all { it.imageUrl.startsWith("https://") })
-        assertFalse(home.sections.any { it.title.contains("scan", ignoreCase = true) })
+        // Scans have their own row; the other rows stay animes only.
+        val scans = home.sections.first { it.title.contains("scan", ignoreCase = true) }
+        assertTrue(scans.items.isNotEmpty() && scans.items.all { "SCANS" in it.langs })
+        assertFalse(home.sections.filter { it !== scans }.any { row -> row.items.any { "SCANS" in it.langs } })
         val latest = home.sections.first { it.title.startsWith("Derniers épisodes") }
         assertTrue(latest.items.isNotEmpty())
         assertTrue(latest.items.all { it.seasonPath != null && it.imageUrl.startsWith("https://") })
@@ -55,6 +58,29 @@ class AnimeSamaParserTest {
         assertEquals("saison1/vostfr", d.seasons.first().path)
         assertTrue(d.seasons.any { it.path == "film/vostfr" })
         assertFalse(d.seasons.any { it.path == "url" || it.name == "nom" || it.path.startsWith("scan") })
+        assertEquals(listOf("scan/vf", "scan_noir-et-blanc/vf"), d.scans.map { it.path })
+        assertEquals("Scans (couleur)", d.scans.first().name)
+    }
+
+    @Test
+    fun scanChapters() {
+        val doc = fixture("one-piece-scan-vf.html", "https://anime-sama.tv/catalogue/one-piece/scan/vf/")
+        val name = AnimeSamaParser.scanWorkName(doc)
+        assertEquals("One Piece Couleur", name)
+        val pages = javaClass.getResource("/fixtures/one-piece-scan-vf-pages.json")!!.readText()
+        val chapters = AnimeSamaParser.scanChapters(doc, name!!, pages)!!
+        println("scans: ${chapters.labels.size} chapters (${chapters.labels.first()} .. ${chapters.labels.last()}), chapter 1 = ${chapters.pageCount(0)} pages")
+        assertEquals("Chapitre 1", chapters.labels.first())
+        assertEquals(55, chapters.pageCount(0))
+        assertEquals(chapters.pages.keys.max(), chapters.labels.size)
+    }
+
+    @Test
+    fun searchFindsScanOnlyWorks() {
+        val page = AnimeSamaParser.catalogue(fixture("search-berserk.html", "https://anime-sama.tv/catalogue/?search=berserk"), 1)
+        println("search berserk: ${page.items.map { "${it.title} ${it.langs}" }}")
+        assertTrue(page.items.any { it.slug == "berserk" })
+        assertTrue(page.items.any { "SCANS" in it.langs })
     }
 
     @Test

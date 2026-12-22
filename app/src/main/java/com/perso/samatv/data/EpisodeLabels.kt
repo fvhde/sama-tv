@@ -20,7 +20,8 @@ object EpisodeLabels {
     private val CALL = Regex("""\b(resetListe|creerListe|newSPF|newSP|finirListe\w*)\(([^()]*)\)""")
     private val STRING = Regex("""^\s*(?:"([^"]*)"|'([^']*)')\s*$""")
 
-    fun build(code: String, count: Int): List<String> {
+    /** [prefix] "Chapitre " for scan chapters, which use the same helpers (scans.js). */
+    fun build(code: String, count: Int, prefix: String = "Episode "): List<String> {
         val labels = mutableListOf<String>()
         var specials = 0
         for (call in CALL.findAll(code)) {
@@ -32,21 +33,21 @@ object EpisodeLabels {
                 }
                 "creerListe" -> {
                     val bounds = args.split(',').mapNotNull { it.trim().toIntOrNull() }
-                    if (bounds.size == 2) (bounds[0]..bounds[1]).mapTo(labels) { "Episode $it" }
+                    if (bounds.size == 2) (bounds[0]..bounds[1]).mapTo(labels) { "$prefix$it" }
                 }
                 "newSP" -> literal(args)?.let {
-                    labels += "Episode $it"
+                    labels += "$prefix$it"
                     specials++
                 }
                 "newSPF" -> stringLiteral(args)?.let {
                     labels += it
                     specials++
                 }
-                else -> args.toIntOrNull()?.let { start -> (start..(count - specials)).mapTo(labels) { "Episode $it" } }
+                else -> args.toIntOrNull()?.let { start -> (start..(count - specials)).mapTo(labels) { "$prefix$it" } }
             }
         }
         // The site never shows more options than eps1 has entries, but it may show fewer.
-        return if (labels.isNotEmpty()) labels.take(count) else List(count) { "Episode ${it + 1}" }
+        return if (labels.isNotEmpty()) labels.take(count) else List(count) { "$prefix${it + 1}" }
     }
 
     private fun stringLiteral(s: String): String? =

@@ -1,14 +1,28 @@
 package com.perso.samatv.player
 
 import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.app.UiModeManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
 import android.util.Log
+import android.util.Rational
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -31,8 +45,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -44,7 +61,9 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.perso.samatv.Services
@@ -54,6 +73,9 @@ import com.perso.samatv.data.SeasonEpisodes
 import com.perso.samatv.data.episodeNumber
 import com.perso.samatv.data.SkipTimes
 import com.perso.samatv.data.WatchEntry
+import com.perso.samatv.download.DownloadInfo
+import com.perso.samatv.download.MediaStream
+import com.perso.samatv.download.downloadId
 import com.perso.samatv.ui.goImmersive
 import com.perso.samatv.ui.theme.SamaTheme
 import kotlinx.coroutines.CancellationException
@@ -63,12 +85,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import java.io.ByteArrayInputStream
+import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
+import kotlin.math.abs
 
 /**
  * Plays an episode without the site's ads:
@@ -83,6 +108,9 @@ import kotlin.coroutines.resume
  *
  * Ads are kept out by dropping requests to ad hosts, refusing popups, and refusing cross-site
  * navigations (the classic "invisible overlay" redirect).
+ *
+ * A downloaded episode skips all that and plays from the device (see Downloads). On a phone or a
+ * tablet, Home puts the video in a picture-in-picture window.
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 class PlayerActivity : ComponentActivity() {
@@ -152,8 +180,23 @@ class PlayerActivity : ComponentActivity() {
     private var episodeArt: Map<Int, EpisodeArt> = emptyMap()
     private var prefetchJob: Job? = null
     private var nextPrefetchRequested = false
+    /** Playing a downloaded episode, from the device. */
+    private var offline = false
+    /** The next episode is downloaded: nothing to look for in advance. */
+    private var nextDownloaded = false
+    /** The stream playing now (from the network), for "Télécharger l'épisode". */
+    private var currentStream: MediaCandidate? = null
+    /** Last picture-in-picture setup given to the system (see [syncPip]). */
+    private var pipKey: String? = null
+    /** What Android shows of the playback: media session and notification (see [syncSession]). */
+    private lateinit var session: EpisodeSession
+    private var sessionPositionMs = 0L
+    private var sessionPositionAt = 0L
+    private var sessionMoving = false
     /** True while the hidden WebView looks for the next episode's stream. */
     @Volatile private var prefetching = false
+    /** The host page just asked for: streams seen before it starts belong to the season page's own iframe. */
+    @Volatile private var expectedEmbed: String? = null
 
     private var resolveJob: Job? = null
     private var watchdogJob: Job? = null
@@ -233,6 +276,41 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun quit() = finish()
+
+        override fun enterPip() = this@PlayerActivity.enterPip()
+
+        override fun download() = downloadCurrent()
+    }
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getStringExtra(EXTRA_PIP_COMMAND)) {
+                PIP_TOGGLE -> togglePlayback()
+                PIP_NEXT -> if (ui.hasNext) jumpTo(episodeIndex + 1)
+                PIP_PREVIOUS -> if (ui.hasPrevious) jumpTo(episodeIndex - 1)
+            }
+            syncPip()
+        }
+    }
+
+    private val sessionControls = object : EpisodeSession.Controls {
+        override fun play() {
+            if (playing && ui.paused) togglePlayback()
+        }
+
+        override fun pause() {
+            if (playing && !ui.paused) togglePlayback()
+        }
+
+        override fun seekTo(positionMs: Long) = seekAbsolute(positionMs / 1000.0)
+
+        override fun next() {
+            if (ui.hasNext) jumpTo(episodeIndex + 1)
+        }
+
+        override fun previous() {
+            if (ui.hasPrevious) jumpTo(episodeIndex - 1)
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -246,6 +324,15 @@ class PlayerActivity : ComponentActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             if (phase != Phase.NATIVE) return
+            if (offline) {
+                if (!nativeRetried) {
+                    nativeRetried = true
+                    exoPlayer?.prepare()
+                    return
+                }
+                showError("L'épisode téléchargé ne se lit pas (${error.errorCodeName}). Supprimez-le puis téléchargez-le à nouveau.")
+                return
+            }
             if (playing && !nativeRetried) {
                 // Network hiccup mid-episode: retry once from where we are.
                 nativeRetried = true
@@ -266,6 +353,12 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
+        // One player at a time: a new episode replaces the one left in picture-in-picture.
+        current?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
+        current = WeakReference(this)
+        ui.pipAvailable = pipSupported
+        ContextCompat.registerReceiver(this, pipReceiver, IntentFilter(ACTION_PIP), ContextCompat.RECEIVER_NOT_EXPORTED)
+        session = EpisodeSession(this, sessionControls)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         goImmersive()
         episodeIndex = request.episodeIndex
@@ -301,9 +394,20 @@ class PlayerActivity : ComponentActivity() {
     override fun onPause() {
         saveProgress()
         Services.sync.flush()
+        // Going to (or in) picture-in-picture: paused, but still on screen. onStop pauses otherwise.
+        val toPip = isInPictureInPictureMode || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && autoPip())
+        if (!toPip) pausePlayback()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        pausePlayback()
+    }
+
+    private fun pausePlayback() {
         exoPlayer?.pause()
         if (::webView.isInitialized) webView.onPause()
-        super.onPause()
     }
 
     override fun onResume() {
@@ -312,6 +416,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (current?.get() === this) current = null
+        runCatching { unregisterReceiver(pipReceiver) }
+        if (::session.isInitialized) session.release()
         cancelPrefetch()
         resolveJob?.cancel()
         watchdogJob?.cancel()
@@ -332,13 +439,20 @@ class PlayerActivity : ComponentActivity() {
         ui.error = null
         ui.status = "Chargement des épisodes…"
         lifecycleScope.launch {
-            val eps = try {
+            // The episode list saved with the season's downloads: enough to play them offline.
+            val saved = Services.downloads.offlineSeason(request.slug, request.seasonPath)
+            val downloaded = Services.downloads.completed(request.slug, request.seasonPath, episodeIndex) != null
+            val eps = if (saved != null && (downloaded || !isOnline())) {
+                saved
+            } else try {
                 Services.repo.episodes(request.slug, request.seasonPath)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                showError("Erreur réseau : ${e.message}")
-                return@launch
+                saved ?: run {
+                    showError("Erreur réseau : ${e.message}")
+                    return@launch
+                }
             }
             if (eps == null || eps.labels.isEmpty()) {
                 showError("Épisodes indisponibles pour cette saison.")
@@ -352,11 +466,30 @@ class PlayerActivity : ComponentActivity() {
                 return@launch
             }
             startEpisode()
+            if (eps === saved && isOnline()) refreshEpisodeList()
             episodeArt = runCatching {
                 Services.episodeArt.find(request.title, request.slug, request.seasonPath, eps.labels)
             }.getOrDefault(emptyMap())
             updateEpisodeHeader()
         }
+    }
+
+    /** Playing from the saved list: the site may have newer episodes for "Épisode suivant". */
+    private fun refreshEpisodeList() {
+        lifecycleScope.launch {
+            val fresh = runCatching { Services.repo.episodes(request.slug, request.seasonPath) }.getOrNull() ?: return@launch
+            val known = episodes ?: return@launch
+            if (fresh.labels.size < known.labels.size) return@launch
+            episodes = fresh
+            ui.players = fresh.players
+            ui.hasNext = episodeIndex < fresh.labels.lastIndex
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return false
+        return manager.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     /** The show's large artwork (1280×720), sharper than the card picture in [PlayRequest.imageUrl]. */
@@ -410,7 +543,9 @@ class PlayerActivity : ComponentActivity() {
         ui.subtitle = "${request.seasonName} · ${eps.labels[episodeIndex]}"
         updateEpisodeHeader()
         ui.playerIndex = playerIndex
-        ui.hasNext = episodeIndex < eps.labels.lastIndex
+        nextDownloaded = Services.downloads.completed(request.slug, request.seasonPath, episodeIndex + 1) != null
+        // Without the network, only a downloaded episode can come next.
+        ui.hasNext = episodeIndex < eps.labels.lastIndex && (nextDownloaded || isOnline())
         ui.hasPrevious = episodeIndex > 0
         ui.position = 0.0
         ui.duration = 0.0
@@ -419,7 +554,23 @@ class PlayerActivity : ComponentActivity() {
         ui.error = null
         ui.status = "Ouverture de la page de l'épisode…"
         ui.hideBackground = true
+        offline = false
+        ui.offline = false
+        ui.canDownload = false
+        currentStream = null
 
+        val download = if (forceWeb) null else Services.downloads.completed(request.slug, request.seasonPath, episodeIndex)
+        if (download != null) {
+            Log.i(TAG, "Episode ${episodeIndex + 1}: playing its download")
+            startOffline(download)
+            return
+        }
+        if (!isOnline()) {
+            showError("Pas de connexion, et cet épisode n'est pas téléchargé.")
+            return
+        }
+
+        syncSession()
         if (ready != null) {
             // Found while the previous episode played: skip the pages, start the stream now.
             Log.i(TAG, "Episode ${episodeIndex + 1}: using the stream found in advance")
@@ -483,6 +634,7 @@ class PlayerActivity : ComponentActivity() {
                 webView.loadUrl(eps.seasonUrl)
                 val embed = resolveEmbedUrl(target, player) ?: return@launch
                 navigationHost = Uri.parse(embed).host
+                expectedEmbed = embed
                 webView.loadUrl(embed, mapOf("Referer" to eps.seasonUrl))
                 val deadline = SystemClock.elapsedRealtime() + PREFETCH_SNIFF_TIMEOUT_MS
                 var nextTap = SystemClock.elapsedRealtime() + 5_000
@@ -541,6 +693,7 @@ class PlayerActivity : ComponentActivity() {
         ui.native = false
         ui.status = "Chargement de la vidéo…"
         navigationHost = Uri.parse(url).host
+        expectedEmbed = url
         webView.loadUrl(url, mapOf("Referer" to referer))
         watchdogJob?.cancel()
         watchdogJob = lifecycleScope.launch { watchEmbed(url) }
@@ -603,7 +756,29 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun startNative(stream: MediaCandidate) {
+        val dataSource = OkHttpDataSource.Factory(mediaClient)
+            .setUserAgent(Http.USER_AGENT)
+            .setDefaultRequestProperties(stream.headers)
+        val item = MediaItem.Builder()
+            .setUri(stream.url)
+            .apply { if (isHls(stream.url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .build()
+        currentStream = stream
+        playSource(DefaultMediaSourceFactory(dataSource).createMediaSource(item), fromDevice = false)
+    }
+
+    /** A downloaded episode: straight from the device, no page to open. */
+    private fun startOffline(download: Download) {
+        currentStream = null
+        playSource(Services.downloads.mediaSource(download), fromDevice = true)
+    }
+
+    private fun playSource(source: MediaSource, fromDevice: Boolean) {
         phase = Phase.NATIVE
+        offline = fromDevice
+        ui.offline = fromDevice
+        ui.canDownload = !Services.isTv && !fromDevice && currentStream != null &&
+            Services.downloads.items.value.none { it.id == downloadId(request.slug, request.seasonPath, episodeIndex) }
         nativeRetried = false
         qualityApplied = false
         ui.native = true
@@ -612,19 +787,18 @@ class PlayerActivity : ComponentActivity() {
         webView.stopLoading()
         webView.loadUrl("about:blank")
 
-        val player = exoPlayer ?: ExoPlayer.Builder(this).build().also {
+        val player = exoPlayer ?: ExoPlayer.Builder(this)
+            // Takes the audio focus (other apps' music pauses, a call pauses the episode) and pauses
+            // when headphones are unplugged; keeps the Wi-Fi awake in picture-in-picture.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build().also {
             it.addListener(playerListener)
             exoPlayer = it
             playerView.player = it
         }
-        val dataSource = OkHttpDataSource.Factory(mediaClient)
-            .setUserAgent(Http.USER_AGENT)
-            .setDefaultRequestProperties(stream.headers)
-        val item = MediaItem.Builder()
-            .setUri(stream.url)
-            .apply { if (isHls(stream.url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
-            .build()
-        player.setMediaSource(DefaultMediaSourceFactory(dataSource).createMediaSource(item), (resumeAt * 1000).toLong())
+        player.setMediaSource(source, (resumeAt * 1000).toLong())
         player.prepare()
         player.playWhenReady = true
         playerView.isVisible = true
@@ -640,6 +814,7 @@ class PlayerActivity : ComponentActivity() {
                 ui.paused = !p.playWhenReady || p.playbackState == Player.STATE_ENDED
                 ui.currentQuality = p.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" }
                 onPosition()
+                syncPip()
                 if (playing && SystemClock.elapsedRealtime() - lastSavedAt > SAVE_EVERY_MS) saveProgress()
                 delay(500)
             }
@@ -683,6 +858,7 @@ class PlayerActivity : ComponentActivity() {
         if (ui.menuOpen) closeMenu()
         showControls()
         if (resumeAt > 5) showToast("Reprise à ${formatTime(resumeAt)}")
+        syncPip()
     }
 
     /** Progress reported by the web player's controller. */
@@ -699,6 +875,7 @@ class PlayerActivity : ComponentActivity() {
         ui.paused = paused
         if (!playing && current > 0.5 && !paused) onPlaybackStarted()
         onPosition()
+        syncPip()
         if (playing && SystemClock.elapsedRealtime() - lastSavedAt > SAVE_EVERY_MS) saveProgress()
     }
 
@@ -720,7 +897,7 @@ class PlayerActivity : ComponentActivity() {
             times == null || !times.found -> "Passer l'intro (+${FALLBACK_INTRO_SEC.toInt()} s)".takeIf { position in 10.0..FALLBACK_INTRO_WINDOW_SEC }
             else -> null
         }
-        if (phase == Phase.NATIVE && ui.hasNext && !nextPrefetchRequested && duration - position < PREFETCH_BEFORE_END_SEC) {
+        if (phase == Phase.NATIVE && ui.hasNext && !nextDownloaded && !nextPrefetchRequested && duration - position < PREFETCH_BEFORE_END_SEC) {
             prefetchNext()
         }
         val creditsStart = times?.credits?.start?.takeIf { it > duration / 2 } ?: (duration - FALLBACK_CREDITS_SEC)
@@ -771,8 +948,10 @@ class PlayerActivity : ComponentActivity() {
         position = duration
         saveProgress()
         ended = true
+        syncSession()
         if (!ui.hasNext) {
-            leave("Fin de la saison")
+            val lastOfSeason = episodeIndex >= (episodes?.labels?.lastIndex ?: 0)
+            leave(if (lastOfSeason) "Fin de la saison" else "Épisode suivant non téléchargé")
             return
         }
         if (ui.upNextIn == null) startUpNext()
@@ -810,6 +989,7 @@ class PlayerActivity : ComponentActivity() {
         ui.status = null
         ui.error = message
         openMenu()
+        syncSession()
     }
 
     private fun showToast(message: String) {
@@ -861,6 +1041,152 @@ class PlayerActivity : ComponentActivity() {
             Services.sync.onQualityChanged(quality?.height ?: 0)
             showToast(if (quality == null) "Qualité automatique" else "Qualité ${quality.height}p")
         }
+    }
+
+    // ---------------------------------------------------------------- downloads
+
+    /** "Télécharger l'épisode": saves the stream playing now. */
+    private fun downloadCurrent() {
+        closeMenu()
+        val eps = episodes ?: return
+        val stream = currentStream ?: return
+        val info = DownloadInfo(
+            request.slug, request.title, request.imageUrl, request.seasonName, request.seasonPath,
+            episodeIndex, eps.labels[episodeIndex], labels = eps.labels, players = eps.players,
+        )
+        ui.canDownload = false
+        Services.appScope.launch(Dispatchers.Main) {
+            try {
+                Services.downloads.start(Services.downloads.buildRequest(info, MediaStream(stream.url, stream.headers)))
+                showToast("Téléchargement lancé")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The download screen will look for the video again.
+                Services.downloads.request(listOf(info))
+                showToast("Téléchargement ajouté")
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- media session
+
+    /** Publishes the playback state to Android (lock screen, quick settings, headset buttons…). */
+    private fun syncSession() {
+        if (!::session.isInitialized) return
+        val label = episodes?.labels?.getOrNull(episodeIndex)
+        val failed = ui.error != null
+        val playWhenReady = !failed && (!playing || !ui.paused)
+        val buffering = !failed && (!playing || ui.status != null)
+        val moving = playWhenReady && !buffering && !ended
+        session.update(
+            EpisodeSession.Snapshot(
+                episodeKey = "${request.slug}/${request.seasonPath}/$episodeIndex",
+                title = request.title,
+                subtitle = listOfNotNull(request.seasonName.ifEmpty { null }, label, ui.episodeTitle).joinToString(" · "),
+                artworkUrl = ui.backdropUrl,
+                playing = playWhenReady,
+                buffering = buffering,
+                ended = ended,
+                positionMs = sessionPosition(moving),
+                durationMs = (duration * 1000).toLong(),
+                hasNext = ui.hasNext,
+                hasPrevious = ui.hasPrevious,
+            )
+        )
+        lifecycleScope.launch { runCatching { session.loadArtwork(ui.backdropUrl) } }
+    }
+
+    /** The session extrapolates the position: only correct it when it drifts (seek, buffering…). */
+    private fun sessionPosition(moving: Boolean): Long {
+        val actual = (position * 1000).toLong()
+        val now = SystemClock.elapsedRealtime()
+        val expected = sessionPositionMs + if (sessionMoving) now - sessionPositionAt else 0
+        if (moving != sessionMoving || abs(actual - expected) > 2_000) {
+            sessionPositionMs = actual
+            sessionPositionAt = now
+            sessionMoving = moving
+        }
+        return sessionPositionMs
+    }
+
+    // ---------------------------------------------------------------- picture-in-picture
+
+    private val pipSupported by lazy {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+
+    /** On a TV, Home goes home: the small window is only offered from the menu there. */
+    private val isTv by lazy {
+        (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
+    /** Leaving the app while a video plays puts it in picture-in-picture. */
+    private fun autoPip() = pipSupported && !isTv && playing && !ended && (phase == Phase.NATIVE || phase == Phase.WEB)
+
+    private fun enterPip() {
+        closeMenu()
+        if (!pipSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        runCatching { enterPictureInPictureMode(pipParams()) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 12+ enters by itself (setAutoEnterEnabled, see pipParams).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && autoPip()) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        ui.pip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            ui.menuOpen = false
+            ui.controlsVisible = false
+        } else if (lifecycle.currentState == Lifecycle.State.CREATED) {
+            // The small window was closed (not expanded): the activity is already stopped.
+            finish()
+        } else {
+            goImmersive()
+        }
+    }
+
+    /** Keeps the system's picture-in-picture setup (buttons, shape, auto-enter) in step with playback. */
+    private fun syncPip() {
+        syncSession()
+        if (!pipSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val size = exoPlayer?.videoSize?.takeIf { phase == Phase.NATIVE }
+        val key = "${autoPip()}|${ui.paused}|${ui.hasNext}|${size?.width}x${size?.height}"
+        if (key == pipKey) return
+        pipKey = key
+        runCatching { setPictureInPictureParams(pipParams()) }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipParams(): PictureInPictureParams {
+        val size = exoPlayer?.videoSize?.takeIf { phase == Phase.NATIVE && it.width > 0 && it.height > 0 }
+        val ratio = (size?.let { it.width.toFloat() / it.height } ?: (16f / 9f)).coerceIn(1 / 2.39f, 2.39f)
+        val actions = listOfNotNull(
+            if (ui.paused) pipAction(android.R.drawable.ic_media_play, "Lecture", PIP_TOGGLE, 1)
+            else pipAction(android.R.drawable.ic_media_pause, "Pause", PIP_TOGGLE, 1),
+            if (ui.hasNext) pipAction(android.R.drawable.ic_media_next, "Épisode suivant", PIP_NEXT, 2) else null,
+        )
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+            .setActions(actions)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setAutoEnterEnabled(autoPip())
+                    setSeamlessResizeEnabled(true)
+                }
+            }
+            .build()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipAction(icon: Int, title: String, command: String, requestCode: Int): RemoteAction {
+        val intent = Intent(ACTION_PIP).setPackage(packageName).putExtra(EXTRA_PIP_COMMAND, command)
+        val pending = PendingIntent.getBroadcast(this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return RemoteAction(Icon.createWithResource(this, icon), title, title, pending)
     }
 
     // ---------------------------------------------------------------- remote control
@@ -923,6 +1249,7 @@ class PlayerActivity : ComponentActivity() {
         }
         ui.paused = !ui.paused
         showControls()
+        syncPip()
     }
 
     private fun seek(delta: Double) {
@@ -940,7 +1267,9 @@ class PlayerActivity : ComponentActivity() {
             else -> return
         }
         ui.position = target
+        position = target
         showControls()
+        syncSession()
     }
 
     private fun showControls() {
@@ -982,8 +1311,11 @@ class PlayerActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- WebView
 
-    private suspend fun evaluate(js: String): String? = suspendCancellableCoroutine { cont ->
-        webView.evaluateJavascript(js) { raw -> if (cont.isActive) cont.resume(decodeJsString(raw)) }
+    /** Runs [js] in the page; null if it doesn't answer in time (its renderer hangs or never started). */
+    private suspend fun evaluate(js: String): String? = withTimeoutOrNull(EVALUATE_TIMEOUT_MS) {
+        suspendCancellableCoroutine { cont ->
+            webView.evaluateJavascript(js) { raw -> if (cont.isActive) cont.resume(decodeJsString(raw)) }
+        }
     }
 
     private fun decodeJsString(raw: String?): String? =
@@ -1065,6 +1397,12 @@ class PlayerActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             pageUrl = url
+            // The host page starts: anything caught so far came from the season page's preloaded player.
+            if (expectedEmbed != null && url != "about:blank" && Uri.parse(url).host != Services.site.host) {
+                expectedEmbed = null
+                hlsCandidate = null
+                videoSrcCandidate = null
+            }
             // Follow server redirects (e.g. a host moving to a new domain).
             if (phase == Phase.SNIFFING || phase == Phase.WEB || prefetching) navigationHost = Uri.parse(url).host ?: navigationHost
         }
@@ -1129,7 +1467,7 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "SamaPlayer"
         const val RESOLVE_TIMEOUT_MS = 30_000L
         /** How often the pages are checked while an episode loads. */
@@ -1140,6 +1478,7 @@ class PlayerActivity : ComponentActivity() {
         /** Streaming links expire: a stream found in advance is only reused within this time. */
         const val PREFETCH_MAX_AGE_MS = 15 * 60_000L
         const val PLAYBACK_TIMEOUT_MS = 40_000L
+        const val EVALUATE_TIMEOUT_MS = 5_000L
         const val SAVE_EVERY_MS = 10_000L
         const val CONTROLS_TIMEOUT_MS = 4_000L
         const val MIN_EPISODE_SEC = 120.0
@@ -1153,7 +1492,16 @@ class PlayerActivity : ComponentActivity() {
         const val KEY_MAX_HEIGHT = "max_height"
 
         /** Native player HTTP: same User-Agent and cookies as the WebView that found the stream. */
-        val mediaClient by lazy { Http.client.newBuilder().cookieJar(WebViewCookieJar()).build() }
+        val mediaClient get() = MediaHttp.client
+
+        /** The player on screen (or in picture-in-picture). */
+        var current: WeakReference<PlayerActivity>? = null
+
+        const val ACTION_PIP = "com.perso.samatv.action.PIP"
+        const val EXTRA_PIP_COMMAND = "command"
+        const val PIP_TOGGLE = "toggle"
+        const val PIP_NEXT = "next"
+        const val PIP_PREVIOUS = "previous"
 
         val CONFIRM_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE,

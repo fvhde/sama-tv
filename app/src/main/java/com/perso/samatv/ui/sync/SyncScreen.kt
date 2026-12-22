@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +47,7 @@ import androidx.tv.material3.Text
 import com.perso.samatv.Services
 import com.perso.samatv.data.sync.Peer
 import com.perso.samatv.ui.components.Logo
+import com.perso.samatv.ui.components.isNarrow
 import com.perso.samatv.ui.components.PillButton
 import com.perso.samatv.ui.components.ScreenPadding
 import com.perso.samatv.ui.components.leaveWithDpad
@@ -58,6 +61,7 @@ import kotlinx.coroutines.launch
 private val Green = Color(0xFF4CD07D)
 
 /** Wi-Fi sync: this device's code, pairing with another device, and the devices seen on the network. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SyncScreen() {
     val state by Services.sync.state.collectAsStateWithLifecycle()
@@ -84,10 +88,11 @@ fun SyncScreen() {
             .padding(horizontal = ScreenPadding, vertical = 24.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Logo()
-            Spacer(Modifier.width(24.dp))
-            Text("Synchronisation Wi-Fi", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.weight(1f))
+            if (!isNarrow()) {
+                Logo()
+                Spacer(Modifier.width(24.dp))
+            }
+            Text("Synchronisation Wi-Fi", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             if (state.syncing) Spinner(size = 26.dp)
         }
         Text(
@@ -98,7 +103,12 @@ fun SyncScreen() {
         )
         Spacer(Modifier.height(20.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        // Side by side, or one under the other on a phone upright.
+        FlowRow(
+            maxItemsInEachRow = if (isNarrow()) 1 else 2,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Card(Modifier.weight(1f)) {
                 Text("CODE DE CET APPAREIL", style = MaterialTheme.typography.labelLarge, color = Accent, letterSpacing = 2.sp)
                 Spacer(Modifier.height(10.dp))
@@ -137,9 +147,8 @@ fun SyncScreen() {
         }
 
         Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Appareils SamaTV sur le Wi-Fi", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.width(20.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Appareils SamaTV sur le Wi-Fi", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterVertically))
             PillButton("Synchroniser maintenant", onClick = { Services.sync.flush() })
         }
         Spacer(Modifier.height(10.dp))
@@ -160,7 +169,7 @@ fun SyncScreen() {
             color = TextSecondary,
         )
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Field(
                 value = address,
                 placeholder = "192.168.1.42",
@@ -169,7 +178,6 @@ fun SyncScreen() {
                 onDone = { run { Services.sync.addByAddress(address) } },
                 modifier = Modifier.width(280.dp),
             )
-            Spacer(Modifier.width(14.dp))
             PillButton("Ajouter", onClick = { run { Services.sync.addByAddress(address) } })
         }
     }

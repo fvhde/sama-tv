@@ -11,8 +11,26 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 
-/** Picture and title of one episode. */
-data class EpisodeArt(val title: String?, val imageUrl: String?)
+/** Picture, title and details of one episode (ani.zip's summaries are in English). */
+data class EpisodeArt(
+    val title: String?,
+    val imageUrl: String?,
+    val overview: String? = null,
+    val runtimeMinutes: Int? = null,
+    /** "2026-10-04". */
+    val airDate: String? = null,
+) {
+    /** "24 min · 4 oct. 2026". */
+    val details: String?
+        get() = listOfNotNull(runtimeMinutes?.let { "$it min" }, airDate?.let(::frenchDate)).joinToString(" · ").ifEmpty { null }
+}
+
+/** "4 oct." this year, "4 oct. 2025" otherwise. */
+internal fun frenchDate(isoDate: String, currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)): String? = runCatching {
+    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(isoDate) ?: return null
+    val pattern = if (isoDate.take(4).toIntOrNull() == currentYear) "d MMM" else "d MMM yyyy"
+    java.text.SimpleDateFormat(pattern, java.util.Locale.FRANCE).format(date)
+}.getOrNull()
 
 /**
  * Per-episode pictures and titles from ani.zip (TheTVDB artwork, keyed by MyAnimeList id).
@@ -47,6 +65,9 @@ internal fun parseAniZip(body: String): Map<Int, EpisodeArt> {
         val titles = episode["title"] as? JsonObject
         val title = listOf("en", "x-jat", "ja").firstNotNullOfOrNull { titles?.get(it)?.jsonPrimitive?.contentOrNull?.ifBlank { null } }
         val image = episode["image"]?.jsonPrimitive?.contentOrNull?.ifBlank { null }
-        if (title == null && image == null) null else number to EpisodeArt(title, image)
+        val overview = listOf("overview", "summary").firstNotNullOfOrNull { episode[it]?.jsonPrimitive?.contentOrNull?.ifBlank { null } }
+        val runtime = listOf("runtime", "length").firstNotNullOfOrNull { episode[it]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { m -> m > 0 } }
+        val airDate = listOf("airDate", "airdate").firstNotNullOfOrNull { episode[it]?.jsonPrimitive?.contentOrNull?.take(10)?.ifBlank { null } }
+        if (title == null && image == null) null else number to EpisodeArt(title, image, overview, runtime, airDate)
     }.toMap()
 }

@@ -16,6 +16,12 @@ class EpisodeArtTest {
         assertEquals("Deja Vu", art[1]?.title)
         assertEquals("Admiration", art[2]?.title)
         assertTrue(art.values.all { it.imageUrl?.startsWith("https://") == true })
+        // Details shown in the list upright: summary, length, air date.
+        assertTrue(art[1]?.overview.orEmpty().startsWith("Taiki and Chinatsu"))
+        assertEquals(24, art[1]?.runtimeMinutes)
+        assertEquals("2026-10-04", art[1]?.airDate)
+        assertEquals("4 oct. 2026", frenchDate("2026-10-04", currentYear = 2025))
+        assertEquals("4 oct.", frenchDate("2026-10-04", currentYear = 2026))
     }
 
     @Test

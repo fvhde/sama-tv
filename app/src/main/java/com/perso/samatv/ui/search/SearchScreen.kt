@@ -159,7 +159,8 @@ fun SearchScreen(onOpenDetails: (String) -> Unit) {
                 Text("Aucun résultat.", color = TextSecondary, modifier = Modifier.padding(horizontal = ScreenPadding))
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            // 4 across a TV, 2 on a phone upright, more on a tablet.
+            columns = GridCells.Adaptive(minSize = 170.dp),
             contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),

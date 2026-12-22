@@ -2,7 +2,7 @@
 
 Your anime, on the big screen, the way it should be. 🍿
 
-SamaTV is a cosy, Netflix-style anime app for Android TV, which also works on your phone. Pick a show, press play, and let it run: it remembers where you stopped and skips the intro. When an episode ends, the next one is already lined up.
+SamaTV is a cosy, Netflix-style anime app for Android TV, which also works on your phone and tablet. Pick a show, press play, and let it run: it remembers where you stopped and skips the intro. When an episode ends, the next one is already lined up. Prefer the manga? The scans are there too.
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="49%" alt="Home screen: a featured show above the &quot;Reprendre la lecture&quot; row">
@@ -23,6 +23,19 @@ A big featured show at the top, rows of new episodes, classics and hidden gems, 
 - Come back later and pick up right where you left off.
 - **"Passer l'intro"** shows up during the opening.
 - At the credits, **"Épisode suivant"** counts down and plays the next one. It's prepared in advance, so it starts almost instantly.
+
+**Read the scans**
+Shows with scans have them right after their seasons ("Scans (couleur)", "Scans (noir et blanc)"…), and works that only exist as scans show up in the search. Pages scroll from top to bottom, SamaTV remembers the page you stopped at, and the next chapter is one tap away. On the TV, ▲ ▼ scroll and ◀ ▶ change chapter.
+
+**Take them with you** (phone and tablet)
+- On a show's page, **"Télécharger"** saves the next 5 or 10 episodes, the whole season, or a batch of chapters. Or hold an episode or a chapter and pick "Télécharger".
+- Downloads carry on in the background, app closed or screen off, with their progress in a notification.
+- The download icon at the top of the home screen lists them by show, and plays them without any connection. No network? The home screen offers **"Mes téléchargements"** straight away.
+- Pick the quality there: 1080p (about 1 GB an episode) or Standard (a few hundred MB).
+- If your internet provider blocks a video host, the download says so: try again later, or with a VPN.
+
+**Phone and tablet, any way you hold them**
+Upright, a show's page keeps its presentation at the top and lists the episodes below with their titles and summaries. Press Home during an episode and it keeps playing in a small window (picture-in-picture). Playback also shows on the lock screen and in the quick settings, and headphones' play / pause buttons work.
 
 **Keep your shows in order**
 - "Reprendre la lecture" keeps your in-progress shows one click away. They also show up on your TV's home screen.

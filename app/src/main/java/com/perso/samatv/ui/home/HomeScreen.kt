@@ -80,6 +80,8 @@ import com.perso.samatv.data.seasonLabel
 import com.perso.samatv.player.PlayRequest
 import com.perso.samatv.player.formatTime
 import com.perso.samatv.player.toPlayRequest
+import com.perso.samatv.ui.components.DownloadIcon
+import com.perso.samatv.ui.components.isNarrow
 import com.perso.samatv.ui.components.ActionSheet
 import com.perso.samatv.ui.components.CenterMessage
 import com.perso.samatv.ui.components.ContentRow
@@ -135,6 +137,7 @@ fun HomeScreen(
     onOpenDetails: (slug: String, seasonPath: String?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onPlay: (PlayRequest) -> Unit,
 ) {
     val vm: HomeViewModel = viewModel { HomeViewModel(Services.repo) }
@@ -146,9 +149,16 @@ fun HomeScreen(
 
     when (val s = state) {
         Load.Loading -> LoadingScreen("Connexion à Anime-Sama…")
-        is Load.Failed -> CenterMessage(s.message, "Réessayer", vm::refresh)
+        // No connection: downloaded episodes still play.
+        is Load.Failed -> CenterMessage(
+            s.message, "Réessayer", vm::refresh,
+            secondaryLabel = "Mes téléchargements".takeIf {
+                !Services.isTv && (Services.downloads.items.value.isNotEmpty() || Services.scanDownloads.items.value.isNotEmpty())
+            },
+            onSecondary = onOpenDownloads,
+        )
         is Load.Ready -> HomeContent(
-            s.value, resume, favorites, onOpenDetails, onOpenSearch, onOpenSync, onPlay,
+            s.value, resume, favorites, onOpenDetails, onOpenSearch, onOpenSync, onOpenDownloads, onPlay,
             focusBillboard = !vm.initialFocusDone.also { vm.initialFocusDone = true },
         )
     }
@@ -162,13 +172,21 @@ private fun HomeContent(
     onOpenDetails: (String, String?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onPlay: (PlayRequest) -> Unit,
     focusBillboard: Boolean,
 ) {
     // 80% of a TV screen; the whole screen on a phone in landscape, which is too short for less.
     val screenHeight = LocalConfiguration.current.screenHeightDp
+    val screenWidth = LocalConfiguration.current.screenWidthDp
     val compact = screenHeight < 500
-    val heroHeight = if (compact) screenHeight.dp else (screenHeight * 0.8f).dp
+    val portrait = screenHeight > screenWidth
+    val heroHeight = when {
+        // Upright: a tall billboard, but the first row still shows below it.
+        portrait -> minOf(screenWidth * 1.05f, screenHeight * 0.62f).dp
+        compact -> screenHeight.dp
+        else -> (screenHeight * 0.8f).dp
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Long press on a card: its menu.
@@ -212,6 +230,7 @@ private fun HomeContent(
                         slides = data.hero,
                         height = heroHeight,
                         compact = compact,
+                        portrait = portrait,
                         requestFocus = focusBillboard,
                         onPlay = { slide ->
                             val last = Services.library.lastWatched(slide.slug)
@@ -227,7 +246,7 @@ private fun HomeContent(
                 } else {
                     Spacer(Modifier.height(90.dp))
                 }
-                TopBar(onOpenSearch, onOpenSync, update, ::showUpdate)
+                TopBar(onOpenSearch, onOpenSync, onOpenDownloads, update, ::showUpdate)
             }
         }
         if (resume.isNotEmpty()) {
@@ -322,19 +341,24 @@ private fun updateMenu(release: AppRelease, updater: AppUpdater, error: String? 
 private fun TopBar(
     onOpenSearch: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenDownloads: () -> Unit,
     update: AppUpdater.State,
     onUpdate: () -> Unit,
 ) {
+    val narrow = isNarrow()
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = ScreenPadding, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (narrow) 10.dp else 28.dp),
     ) {
         Logo()
-        NavLink("Accueil", selected = true, onClick = {})
-        NavLink("Catalogue", selected = false, onClick = onOpenSearch)
+        // On a phone upright there is no room for them: the search icon opens the catalogue.
+        if (!narrow) {
+            NavLink("Accueil", selected = true, onClick = {})
+            NavLink("Catalogue", selected = false, onClick = onOpenSearch)
+        }
         Spacer(Modifier.weight(1f))
         when (update) {
             is AppUpdater.State.Available -> PillButton("Mise à jour ${update.release.version}", onUpdate, icon = Icons.Filled.Refresh, primary = true)
@@ -344,6 +368,7 @@ private fun TopBar(
             AppUpdater.State.UpToDate -> Unit
         }
         NavIcon(Icons.Filled.Search, onClick = onOpenSearch)
+        if (!Services.isTv) NavIcon(DownloadIcon, onClick = onOpenDownloads)
         NavIcon(Icons.Filled.Refresh, onClick = onOpenSync)
     }
 }
@@ -400,6 +425,7 @@ private fun Billboard(
     slides: List<HeroSlide>,
     height: androidx.compose.ui.unit.Dp,
     compact: Boolean,
+    portrait: Boolean,
     requestFocus: Boolean,
     onPlay: (HeroSlide) -> Unit,
     onInfo: (HeroSlide) -> Unit,
@@ -433,16 +459,25 @@ private fun Billboard(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.horizontalGradient(0f to Background, 0.4f to Background.copy(alpha = 0.75f), 0.75f to Color.Transparent))
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Background))
-        )
+        if (portrait) {
+            // Upright, the text sits under the picture's middle: fade the whole bottom.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.3f to Color.Transparent, 0.7f to Background.copy(alpha = 0.75f), 1f to Background))
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.horizontalGradient(0f to Background, 0.4f to Background.copy(alpha = 0.75f), 0.75f to Color.Transparent))
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Background))
+            )
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -454,8 +489,8 @@ private fun Billboard(
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = ScreenPadding, bottom = if (compact) 16.dp else 28.dp)
-                .fillMaxWidth(0.5f),
+                .padding(start = ScreenPadding, end = if (portrait) ScreenPadding else 0.dp, bottom = if (compact) 16.dp else 28.dp)
+                .fillMaxWidth(if (portrait) 1f else 0.5f),
         ) {
             Crossfade(targetState = slide, animationSpec = tween(450), label = "billboard") { s ->
                 Column(Modifier.animateContentSize()) {
@@ -483,7 +518,7 @@ private fun Billboard(
                         s.synopsis,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.8f),
-                        maxLines = if (compact) 2 else 3,
+                        maxLines = if (compact || portrait) 2 else 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

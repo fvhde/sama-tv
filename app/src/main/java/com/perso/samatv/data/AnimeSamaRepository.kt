@@ -33,8 +33,31 @@ class AnimeSamaRepository(
 
     suspend fun catalogue(query: String, page: Int): CataloguePage {
         val q = URLEncoder.encode(query, "UTF-8")
-        return AnimeSamaParser.catalogue(document("/catalogue/?search=$q&type%5B%5D=Anime&page=$page"), page)
+        // Animes and works that only have scans.
+        return AnimeSamaParser.catalogue(document("/catalogue/?search=$q&page=$page"), page)
     }
+
+    /** The chapters of a scan panel ("scan/vf"), or null if it doesn't exist. */
+    suspend fun scanChapters(slug: String, scanPath: String): ScanChapters? {
+        val doc = try {
+            document("/catalogue/$slug/$scanPath/")
+        } catch (e: NotFoundException) {
+            return null
+        }
+        val workName = AnimeSamaParser.scanWorkName(doc) ?: return null
+        val json = withContext(Dispatchers.IO) {
+            val url = site.url("/s2/scans/get_nb_chap_et_img.php?oeuvre=" + URLEncoder.encode(workName, "UTF-8").replace("+", "%20"))
+            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code} pour $url")
+                response.body?.string().orEmpty()
+            }
+        }
+        return AnimeSamaParser.scanChapters(doc, workName, json)
+    }
+
+    /** Where page [page] (1-based) of chapter [index] (0-based) is. */
+    fun scanPageUrl(workName: String, index: Int, page: Int): String =
+        site.url("/s2/scans/" + URLEncoder.encode(workName, "UTF-8").replace("+", "%20") + "/${index + 1}/$page.jpg")
 
     suspend fun details(slug: String): AnimeDetails = AnimeSamaParser.details(document("/catalogue/$slug/"), slug)
 
@@ -90,7 +113,7 @@ internal object AnimeSamaParser {
         var items = mutableListOf<AnimeCard>()
         fun flush() {
             val t = title ?: return
-            if (items.isEmpty() || t.contains("scan", ignoreCase = true) || t.startsWith("Reprenez", ignoreCase = true)) return
+            if (items.isEmpty() || t.startsWith("Reprenez", ignoreCase = true)) return
             sections += HomeSection(t, items.distinctBy { it.slug to it.seasonPath })
         }
         for (el in doc.body().allElements) {
@@ -99,7 +122,8 @@ internal object AnimeSamaParser {
                 title = sectionTitle(el)
                 items = mutableListOf()
             } else if (el.hasClass("as-carte") && title != null) {
-                parseCard(el)?.let(items::add)
+                // Scan cards only in the scans section (the release calendar mixes both).
+                parseCard(el, allowScans = title.orEmpty().contains("scan", ignoreCase = true))?.let(items::add)
             }
         }
         flush()
@@ -109,7 +133,7 @@ internal object AnimeSamaParser {
     }
 
     fun catalogue(doc: Document, page: Int): CataloguePage {
-        val items = doc.select("div.as-carte").mapNotNull(::parseCard).distinctBy { it.slug }
+        val items = doc.select("div.as-carte").mapNotNull { parseCard(it, allowScans = true) }.distinctBy { it.slug }
         val hasNext = doc.select("a[href*=page=${page + 1}]").isNotEmpty()
         return CataloguePage(items, hasNext)
     }
@@ -119,6 +143,11 @@ internal object AnimeSamaParser {
         val seasons = SEASON_PANEL.findAll(scripts)
             .map { Season(name = it.groupValues[1].trim(), path = it.groupValues[2].trim().trim('/')) }
             .filter { it.path.isNotEmpty() && it.path != "url" && !it.path.startsWith("scan") }
+            .distinctBy { it.path }
+            .toList()
+        val scans = SCAN_PANEL.findAll(scripts)
+            .map { Season(name = it.groupValues[1].trim(), path = it.groupValues[2].trim().trim('/')) }
+            .filter { it.path.isNotEmpty() && it.path != "url" && it.name != "nom" }
             .distinctBy { it.path }
             .toList()
         val genres = doc.select("script[type=application/ld+json]").firstNotNullOfOrNull { script ->
@@ -137,7 +166,27 @@ internal object AnimeSamaParser {
             backdropUrl = doc.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),
             thumbUrl = doc.selectFirst("#imgOeuvre")?.absUrl("src").orEmpty(),
             seasons = seasons,
+            scans = scans,
         )
+    }
+
+    /** The name the scan images are filed under (the scan page's title, as scans.js reads it). */
+    fun scanWorkName(doc: Document): String? =
+        doc.selectFirst("#titreOeuvre")?.html()?.trim()?.ifEmpty { null }
+
+    /** [pagesJson]: get_nb_chap_et_img.php's {"1": 57, "2": 25, …} (chapter folder -> pages). */
+    fun scanChapters(doc: Document, workName: String, pagesJson: String): ScanChapters? {
+        val pages = runCatching {
+            Json.parseToJsonElement(pagesJson).jsonObject.mapNotNull { (key, value) ->
+                val chapter = key.toIntOrNull() ?: return@mapNotNull null
+                val count = value.jsonPrimitive.content.toIntOrNull() ?: return@mapNotNull null
+                chapter to count
+            }.toMap()
+        }.getOrNull() ?: return null
+        // As scans.js: the last chapter is the highest folder number, even if some are missing.
+        val count = pages.keys.maxOrNull() ?: return null
+        val scripts = stripJsComments(doc.select("script").joinToString("\n") { it.data() })
+        return ScanChapters(workName, EpisodeLabels.build(scripts, count, prefix = "Chapitre "), pages)
     }
 
     fun episodes(doc: Document, seasonUrl: String): SeasonEpisodes? {
@@ -166,9 +215,10 @@ internal object AnimeSamaParser {
         )
     }
 
-    private fun parseCard(el: Element): AnimeCard? {
+    private fun parseCard(el: Element, allowScans: Boolean = false): AnimeCard? {
         val isAnime = el.hasClass("as-carte-anime") || el.selectFirst(".as-badge-anime") != null
-        if (!isAnime) return null
+        val isScan = el.hasClass("as-carte-scan") || el.selectFirst(".as-badge-scan, .as-badge-webtoon") != null
+        if (!isAnime && !(allowScans && isScan)) return null
         val slug = slugOf(el.attr("data-url")) ?: return null
         val href = el.selectFirst("a.as-carte-lien")?.attr("href").orEmpty()
         return AnimeCard(
@@ -179,7 +229,7 @@ internal object AnimeSamaParser {
             seasonPath = seasonPathOf(href, slug),
             langs = (el.select(".as-drapeau img").map { it.attr("alt").uppercase() } + el.classNames().filter { it == "VF" || it == "VOSTFR" })
                 .filter { it == "VF" || it == "VOSTFR" }
-                .distinct(),
+                .distinct() + listOfNotNull("SCANS".takeIf { isScan && !isAnime }),
         )
     }
 
@@ -224,6 +274,7 @@ internal object AnimeSamaParser {
         }
 
     private val SLUG = Regex("/catalogue/([^/?#]+)")
+    private val SCAN_PANEL = Regex("""panneauScan\(\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)""")
     private val SEASON_PANEL = Regex("""panneauAnime\(\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)""")
     private val EPS_ARRAY = Regex("""var\s+eps(\d+)\s*=\s*\[(.*?)\]\s*;""", RegexOption.DOT_MATCHES_ALL)
     private val EPS_META = Regex("""var\s+epsMeta\s*=\s*(\{.*?\})\s*;""", RegexOption.DOT_MATCHES_ALL)

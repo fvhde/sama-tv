@@ -8,7 +8,7 @@ data class AnimeCard(
     val subtitle: String? = null,
     /** e.g. "saison2/vostfr" when the card points at a specific season. */
     val seasonPath: String? = null,
-    /** Languages shown on the card's flags: "VOSTFR", "VF". */
+    /** Badges shown on the card: "VOSTFR", "VF", and "SCANS" for a work that only has scans. */
     val langs: List<String> = emptyList(),
 )
 
@@ -46,7 +46,22 @@ data class AnimeDetails(
     val backdropUrl: String,
     val thumbUrl: String,
     val seasons: List<Season>,
+    /** Scan panels ("Scans (couleur)" -> "scan/vf"): chapters to read. */
+    val scans: List<Season> = emptyList(),
 )
+
+/**
+ * A work's scan chapters, from its scan page: chapter i (0-based, [labels] order) has its pages at
+ * /s2/scans/<workName>/<i + 1>/<page>.jpg, page = 1..[pageCount].
+ */
+data class ScanChapters(
+    val workName: String,
+    val labels: List<String>,
+    /** Pages per chapter folder number (1-based); a missing folder isn't online yet. */
+    val pages: Map<Int, Int>,
+) {
+    fun pageCount(index: Int): Int = pages[index + 1] ?: 0
+}
 
 data class SeasonEpisodes(
     val seasonUrl: String,

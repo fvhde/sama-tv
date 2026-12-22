@@ -87,6 +87,13 @@ class PlayerUiState {
     var upNextLabel by mutableStateOf<String?>(null)
     var upNextIn by mutableStateOf<Int?>(null)
     var toast by mutableStateOf<String?>(null)
+    /** In a picture-in-picture window: only the video, or a spinner while it loads. */
+    var pip by mutableStateOf(false)
+    var pipAvailable by mutableStateOf(false)
+    /** Playing a downloaded episode, from the device. */
+    var offline by mutableStateOf(false)
+    /** The stream playing now can be downloaded. */
+    var canDownload by mutableStateOf(false)
 }
 
 interface PlayerActions {
@@ -107,12 +114,27 @@ interface PlayerActions {
     fun tapScreen()
     fun toggleBackground()
     fun quit()
+    fun enterPip()
+    fun download()
 }
 
 @Composable
 fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
+    val busy = ui.status != null || ui.error != null
+    if (ui.pip) {
+        if (busy) {
+            Box(Modifier.fillMaxSize().background(Color.Black).padding(10.dp), contentAlignment = Alignment.Center) {
+                val error = ui.error
+                if (error != null) {
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = Color.White, textAlign = TextAlign.Center)
+                } else {
+                    Spinner(size = 28.dp)
+                }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
-        val busy = ui.status != null || ui.error != null
         // Fades out over the video once it starts.
         AnimatedVisibility(
             visible = busy && ui.hideBackground,
@@ -433,15 +455,21 @@ private fun PlayerMenu(ui: PlayerUiState, actions: PlayerActions, modifier: Modi
                 add(MenuEntry((if (i == ui.qualityIndex) "● " else "○ ") + q) { actions.selectQuality(i) })
             }
         }
-        add(MenuEntry("Lecteurs"))
-        ui.players.forEachIndexed { i, name ->
-            add(MenuEntry((if (i == ui.playerIndex) "● " else "○ ") + name) { actions.selectPlayer(i) })
+        if (!ui.offline) {
+            add(MenuEntry("Lecteurs"))
+            ui.players.forEachIndexed { i, name ->
+                add(MenuEntry((if (i == ui.playerIndex) "● " else "○ ") + name) { actions.selectPlayer(i) })
+            }
         }
-        add(MenuEntry("Lecture"))
+        add(MenuEntry(if (ui.offline) "Lecture · épisode téléchargé" else "Lecture"))
         if (ui.hasNext) add(MenuEntry("Épisode suivant", actions::nextEpisode))
         if (ui.hasPrevious) add(MenuEntry("Épisode précédent", actions::previousEpisode))
+        if (ui.pipAvailable) add(MenuEntry("Image dans l'image", actions::enterPip))
+        if (ui.canDownload) add(MenuEntry("Télécharger l'épisode", actions::download))
         add(MenuEntry("Recharger", actions::reload))
-        if (ui.native) {
+        if (ui.offline) {
+            // Nothing to switch to: the video is on the device.
+        } else if (ui.native) {
             add(MenuEntry("Lecteur web (secours)", actions::useWebPlayer))
         } else {
             add(MenuEntry("Cliquer au centre", actions::tapScreen))

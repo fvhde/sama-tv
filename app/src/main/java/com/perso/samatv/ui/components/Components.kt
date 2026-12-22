@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,7 +63,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,11 +88,27 @@ sealed interface Load<out T> {
     data class Failed(val message: String) : Load<Nothing>
 }
 
-val ScreenPadding = 40.dp
+/** Side margin of the screens: tighter on a phone held upright. */
+val ScreenPadding: Dp
+    @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp < 600) 20.dp else 40.dp
 
-/** Card width so that about [perRow] cards fit across the screen, on a TV as on a phone. */
+/** A phone or a tablet held upright. */
 @Composable
-fun cardWidth(perRow: Float): Dp = (LocalConfiguration.current.screenWidthDp / perRow).dp
+@ReadOnlyComposable
+fun isPortrait(): Boolean = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+
+/** Phone-wide screen (a phone upright): fewer things side by side. */
+@Composable
+@ReadOnlyComposable
+fun isNarrow(): Boolean = LocalConfiguration.current.screenWidthDp < 600
+
+/** Card width so that about [perRow] cards fit across the screen (fewer, bigger ones upright). */
+@Composable
+fun cardWidth(perRow: Float): Dp {
+    val config = LocalConfiguration.current
+    val perScreen = if (config.screenHeightDp > config.screenWidthDp) (perRow / 1.8f).coerceAtLeast(1.6f) else perRow
+    return (config.screenWidthDp / perScreen).dp
+}
 
 /** Phones in landscape are much shorter than a TV screen. */
 @Composable
@@ -103,7 +122,7 @@ private val CardShape = RoundedCornerShape(8.dp)
 
 /** Zoom factor for a focused / pressed element. */
 @Composable
-private fun focusScale(focused: Boolean, pressed: Boolean, focusedScale: Float): Float {
+internal fun focusScale(focused: Boolean, pressed: Boolean, focusedScale: Float): Float {
     val scale by animateFloatAsState(
         targetValue = when {
             pressed -> 0.96f
@@ -122,7 +141,7 @@ private fun focusScale(focused: Boolean, pressed: Boolean, focusedScale: Float):
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.cardClick(interaction: MutableInteractionSource, onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier {
+internal fun Modifier.cardClick(interaction: MutableInteractionSource, onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier {
     if (onLongClick == null) return clickable(interactionSource = interaction, indication = null, onClick = onClick)
     val key = remember { KeyPress() }
     return this
@@ -168,6 +187,13 @@ private fun Modifier.focusFrame(focused: Boolean, scale: Float): Modifier {
         .clip(CardShape)
         .background(CardSurface)
         .border(3.dp, Color.White.copy(alpha = outline), CardShape)
+}
+
+/** Material's "download" arrow (not in the core icon set). */
+val DownloadIcon: ImageVector by lazy {
+    ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes("M5,20h14v-2H5v2zM19,9h-4V3H9v6H5l7,7 7,-7z"), fill = SolidColor(Color.White))
+        .build()
 }
 
 @Composable
@@ -220,14 +246,16 @@ fun PillButton(
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 11.dp),
+            // An icon-only button is narrower.
+            .padding(horizontal = if (text.isEmpty()) 14.dp else 22.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            SamaIcon(icon, content)
-            Spacer(Modifier.width(8.dp))
+        if (icon != null) SamaIcon(icon, content)
+        // Icon-only button when there is no text.
+        if (text.isNotEmpty()) {
+            if (icon != null) Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(text, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1)
     }
 }
 
@@ -358,6 +386,8 @@ fun EpisodeCard(
     watched: Boolean = false,
     /** Darken the picture: when it is the show's backdrop rather than the episode's own. */
     dimmed: Boolean = true,
+    /** Download state, top left: "Téléchargé", "45 %"… */
+    download: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -389,6 +419,7 @@ fun EpisodeCard(
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 6.dp),
             )
             if (watched) Badge("VU", Modifier.align(Alignment.TopEnd).padding(6.dp), color = Accent)
+            if (download != null) DownloadBadge(download, Modifier.align(Alignment.TopStart).padding(6.dp))
             if (focused) PlayCircle(Modifier.align(Alignment.Center))
             if (progress != null && progress > 0f && !watched) {
                 ProgressStrip(progress, Modifier.align(Alignment.BottomStart).fillMaxWidth())
@@ -397,6 +428,141 @@ fun EpisodeCard(
         Spacer(Modifier.height(8.dp))
         Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1)
+    }
+}
+
+/** An episode as a list row (phones and tablets upright): picture on the left, title and state on the right. */
+@Composable
+fun EpisodeListItem(
+    number: String,
+    title: String,
+    subtitle: String?,
+    imageUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    status: String? = null,
+    progress: Float? = null,
+    watched: Boolean = false,
+    dimmed: Boolean = true,
+    download: String? = null,
+    /** The episode's summary, under the title. */
+    description: String? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .cardClick(interaction, onClick, onLongClick)
+            .padding(6.dp),
+        verticalAlignment = if (description != null) Alignment.Top else Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.42f)
+                .aspectRatio(16f / 9f)
+                .clip(CardShape)
+                .background(CardSurface)
+        ) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = when {
+                    watched -> if (dimmed) 0.25f else 0.5f
+                    else -> if (dimmed) 0.45f else 1f
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+            Text(
+                number,
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
+            )
+            if (watched) Badge("VU", Modifier.align(Alignment.TopEnd).padding(5.dp), color = Accent)
+            if (download != null) DownloadBadge(download, Modifier.align(Alignment.TopStart).padding(5.dp))
+            if (progress != null && progress > 0f && !watched) {
+                ProgressStrip(progress, Modifier.align(Alignment.BottomStart).fillMaxWidth())
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1)
+            if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = Accent, maxLines = 1)
+            if (description != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.75f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** A scan chapter as a list row: its number in a tile, its name and where reading stopped. */
+@Composable
+fun ChapterListItem(
+    number: String,
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    status: String? = null,
+    progress: Float? = null,
+    read: Boolean = false,
+    download: String? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
+            .cardClick(interaction, onClick, onLongClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(if (read) Accent.copy(alpha = 0.35f) else CardSurface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(number, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1)
+            if (progress != null && progress > 0f && !read) {
+                Spacer(Modifier.height(6.dp))
+                ProgressStrip(progress, Modifier.fillMaxWidth(0.5f), height = 3.dp)
+            }
+        }
+        if (download != null) DownloadBadge(download)
+    }
+}
+
+@Composable
+fun DownloadBadge(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SamaIcon(DownloadIcon, Color.White, size = 12.dp)
+        Spacer(Modifier.width(3.dp))
+        Text(text, fontSize = 10.sp, style = MaterialTheme.typography.labelSmall, color = Color.White)
     }
 }
 
@@ -491,7 +657,13 @@ fun LoadingScreen(message: String? = null) {
 }
 
 @Composable
-fun CenterMessage(text: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+fun CenterMessage(
+    text: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+) {
     Column(
         Modifier.fillMaxSize().padding(ScreenPadding),
         verticalArrangement = Arrangement.Center,
@@ -500,9 +672,10 @@ fun CenterMessage(text: String, actionLabel: String? = null, onAction: (() -> Un
         Logo(fontSize = 32)
         Spacer(Modifier.height(20.dp))
         Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = TextSecondary)
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(20.dp))
-            PillButton(actionLabel, onAction, primary = true)
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (actionLabel != null && onAction != null) PillButton(actionLabel, onAction, primary = true)
+            if (secondaryLabel != null && onSecondary != null) PillButton(secondaryLabel, onSecondary, icon = DownloadIcon)
         }
     }
 }
