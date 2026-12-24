@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import com.perso.samatv.adblock.AdBlocker
 import com.perso.samatv.data.AnimeSamaRepository
 import com.perso.samatv.data.Http
+import com.perso.samatv.data.DisplaySettings
 import com.perso.samatv.data.LibraryStore
 import com.perso.samatv.data.SiteConfig
 import com.perso.samatv.data.EpisodeArtRepository
@@ -89,6 +90,7 @@ object Services {
             app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
     }
     val reading: ReadStore by lazy { ReadStore(app) }
+    val display: DisplaySettings by lazy { DisplaySettings(app) }
 
     fun init(app: Application) {
         this.app = app

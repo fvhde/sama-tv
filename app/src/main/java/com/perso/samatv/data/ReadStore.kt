@@ -52,6 +52,22 @@ class ReadStore(context: Context) {
     fun markRead(entry: ReadEntry) =
         save(entry.copy(page = maxOf(entry.pageCount - 1, 0), pageCount = maxOf(entry.pageCount, 1), updatedAt = System.currentTimeMillis()))
 
+    /** Marks as read every chapter of [chapters]: a panel's, in order, up to the one held. */
+    fun markReadUpTo(chapters: List<ReadEntry>) {
+        val times = catchUpTimes(chapters.map { it.finished && it.updatedAt > 0 }, chapters.map { it.updatedAt }, System.currentTimeMillis())
+        val marked = chapters.zip(times).mapNotNull { (entry, at) ->
+            at?.let { entry.copy(page = maxOf(entry.pageCount - 1, 0), pageCount = maxOf(entry.pageCount, 1), updatedAt = it) }
+        }
+        if (marked.isEmpty()) return
+        // All of the same scan panel.
+        val (slug, path) = marked.first().let { it.slug to it.scanPath }
+        val indices = marked.map { it.chapterIndex }.toSet()
+        val list = _entries.updateAndGet { list ->
+            (marked.reversed() + list.filterNot { it.slug == slug && it.scanPath == path && it.chapterIndex in indices }).take(MAX)
+        }
+        prefs.edit().putString(KEY, json.encodeToString(list)).apply()
+    }
+
     fun markUnread(entry: ReadEntry) {
         val list = _entries.updateAndGet { list -> list.filterNot { it.sameChapter(entry) } }
         prefs.edit().putString(KEY, json.encodeToString(list)).apply()

@@ -98,6 +98,11 @@ internal fun ChaptersRow(
                         if (inProgress) SheetAction("Lire depuis le début", Icons.Filled.Refresh) { onRead(index, 0) } else null,
                         if (entry?.finished == true) SheetAction("Marquer comme non lu", Icons.Filled.Close) { Services.reading.markUnread(entry) }
                         else SheetAction("Marquer comme lu", Icons.Filled.Check) { Services.reading.markRead(entryFor(index)) },
+                        if ((0 until index).any { readByChapter[it]?.finished != true }) {
+                            SheetAction("Marquer comme lu jusqu'ici", Icons.Filled.Check) {
+                                Services.reading.markReadUpTo((0..index).map(entryFor))
+                            }
+                        } else null,
                         if (Services.isTv) null else when (download?.state) {
                             null -> SheetAction("Télécharger", DownloadIcon) { onDownload(index) }
                             DownloadState.DONE -> SheetAction("Supprimer le téléchargement", Icons.Filled.Delete) { Services.scanDownloads.remove(download.id) }
@@ -121,7 +126,7 @@ internal fun ChaptersRow(
                         ) {
                             itemsIndexed(ranges) { r, indices ->
                                 SelectPill(
-                                    "${number(labels, indices.first())}–${number(labels, indices.last())}",
+                                    "${chapterNumber(labels, indices.first())}–${chapterNumber(labels, indices.last())}",
                                     selected = r == current,
                                     onClick = { scope.launch { listState.scrollToItem(indices.first()) } },
                                 )
@@ -137,7 +142,7 @@ internal fun ChaptersRow(
                         itemsIndexed(labels) { i, label ->
                             val entry = readByChapter[i]
                             ChapterListItem(
-                                number = number(labels, i),
+                                number = chapterNumber(labels, i),
                                 title = label,
                                 status = when {
                                     entry == null -> "${list.pageCount(i)} pages"
@@ -167,7 +172,7 @@ internal fun ChaptersRow(
                     ) {
                         itemsIndexed(ranges) { r, indices ->
                             SelectPill(
-                                "${number(labels, indices.first())}–${number(labels, indices.last())}",
+                                "${chapterNumber(labels, indices.first())}–${chapterNumber(labels, indices.last())}",
                                 selected = r == current,
                                 onClick = {
                                     scope.launch {
@@ -191,7 +196,7 @@ internal fun ChaptersRow(
                     itemsIndexed(labels) { i, label ->
                         val entry = readByChapter[i]
                         EpisodeCard(
-                            number = number(labels, i),
+                            number = chapterNumber(labels, i),
                             label = label,
                             imageUrl = imageUrl,
                             dimmed = true,
@@ -215,10 +220,10 @@ internal fun ChaptersRow(
 }
 
 /** "12" for "Chapitre 12"; the position for a named special. */
-private fun number(labels: List<String>, index: Int): String =
+internal fun chapterNumber(labels: List<String>, index: Int): String =
     labels[index].removePrefix("Chapitre ").takeIf { it.length <= 5 } ?: "${index + 1}"
 
-private fun scanBadge(item: ScanChapterDownload): String = when (item.state) {
+internal fun scanBadge(item: ScanChapterDownload): String = when (item.state) {
     DownloadState.DONE -> "Téléchargé"
     DownloadState.DOWNLOADING -> "${item.percent.toInt()} %"
     DownloadState.FAILED -> "Échec"

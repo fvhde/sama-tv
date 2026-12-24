@@ -25,10 +25,12 @@ A big featured show at the top, rows of new episodes, classics and hidden gems, 
 - At the credits, **"Épisode suivant"** counts down and plays the next one. It's prepared in advance, so it starts almost instantly.
 
 **Read the scans**
-Shows with scans have them right after their seasons ("Scans (couleur)", "Scans (noir et blanc)"…), and works that only exist as scans show up in the search. Pages scroll from top to bottom, SamaTV remembers the page you stopped at ("Reprendre la lecture" on the home screen takes you back there), and the next chapter is one tap away. On the TV, ▲ ▼ scroll and ◀ ▶ change chapter.
+Shows with scans have them right after their seasons ("Scans (couleur)", "Scans (noir et blanc)"…), and works that only exist as scans show up in the search. Pages scroll from top to bottom, SamaTV remembers the page you stopped at ("Reprendre" on the show's page takes you back there), and the next chapter is one tap away. On the TV, ▲ ▼ scroll and ◀ ▶ change chapter.
+
+Pinch or double-tap to zoom. The gear in the reader (hold OK on the TV) switches to page by page, right to left for manga or left to right; SamaTV remembers it for each show.
 
 **Take them with you** (phone and tablet)
-- On a show's page, **"Télécharger"** saves the next 5 or 10 episodes, the whole season, or a batch of chapters. Or hold an episode or a chapter and pick "Télécharger".
+- On a show's page, **"Télécharger"** saves the next 5 or 10 episodes, the whole season, or a batch of chapters, or lets you tick exactly the ones you want. Or hold an episode or a chapter and pick "Télécharger".
 - Downloads carry on in the background, app closed or screen off, with their progress in a notification.
 - The download icon at the top of the home screen lists them by show, and plays them without any connection. No network? The home screen offers **"Mes téléchargements"** straight away.
 - Pick the quality there: 720p by default (about 500 MB an episode, or 480p when the host has no 720p), 1080p (about 1 GB) or 480p (about 200 MB).
@@ -36,11 +38,11 @@ Shows with scans have them right after their seasons ("Scans (couleur)", "Scans 
 - If your internet provider blocks a video host, the download says so: try again later, or with a VPN.
 
 **Phone and tablet, any way you hold them**
-Upright, a show's page keeps its presentation at the top and lists the episodes below with their titles and summaries. Press Home during an episode and it keeps playing in a small window (picture-in-picture). Playback also shows on the lock screen and in the quick settings, and headphones' play / pause buttons work.
+Upright, a show's page keeps its presentation at the top and lists the episodes below with their titles and summaries. Press Home during an episode and it keeps playing in a small window (picture-in-picture). Playback also shows on the lock screen and in the quick settings, and headphones' play / pause buttons work. Prefer to keep the time and battery in sight? The gear at the top of the home screen has **"Afficher la barre d'état"**.
 
 **Keep your shows in order**
-- "Reprendre la lecture" keeps your in-progress shows one click away. They also show up on your TV's home screen.
-- Hold OK on any show or episode for quick actions: mark as watched, remove from the list, add to "Ma liste"…
+- "Reprendre la lecture" keeps your in-progress shows on the home screen: a click opens the show's page, where "Reprendre" picks up where you stopped (or hold the card to resume straight away). They also show up on your TV's home screen.
+- Hold OK on any show or episode for quick actions: mark as watched (or everything up to there), remove from the list, add to "Ma liste"…
 - In long series, buttons like 1–25 and 26–50 take you straight to the episode you want.
 
 **Phone and TV in sync**
@@ -65,7 +67,7 @@ On a phone, tap to show the controls, double-tap the left or right side to skip 
 ## Linking your phone and TV
 
 1. On the TV, open the **⟳** icon at the top of the home screen. You'll see a code like `K7QX-M2PA`.
-2. On your phone, open the same screen, type that code and press **Associer**.
+2. On your phone, tap the gear at the top of the home screen, then **"Synchronisation Wi-Fi"**, type that code and press **Associer**.
 
 That's it. Whenever both apps are open on the same Wi-Fi, they keep each other up to date. If they can't see each other, you can also add the other device by its IP address on that same screen.
 

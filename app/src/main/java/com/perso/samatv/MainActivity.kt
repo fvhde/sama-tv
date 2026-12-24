@@ -25,6 +25,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perso.samatv.download.FinderWindow
 import com.perso.samatv.player.PlayRequest
 import com.perso.samatv.ui.components.SmoothPageScroll
@@ -47,12 +52,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        goImmersive()
+        goImmersive(statusBar = keepStatusBar())
         if (savedInstanceState == null) handle(intent)
         val screens = ComposeView(this).apply {
             setContent {
+                val statusBar by Services.display.statusBar.collectAsStateWithLifecycle()
+                LaunchedEffect(statusBar) { goImmersive(statusBar = keepStatusBar()) }
                 SamaTheme {
-                    Box(Modifier.fillMaxSize().background(Background)) {
+                    // With the status bar shown, every screen starts below it.
+                    val below = if (keepStatusBar(statusBar)) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier
+                    Box(Modifier.fillMaxSize().background(Background).then(below)) {
                         SmoothPageScroll { AppNavigation(openRoute) }
                     }
                 }
@@ -62,6 +71,8 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         preferHighRefreshRate()
     }
+
+    private fun keepStatusBar(setting: Boolean = Services.display.statusBar.value) = setting && !Services.isTv
 
     /**
      * Phones and tablets: run at the screen's highest refresh rate (90 / 120 Hz), for smoother

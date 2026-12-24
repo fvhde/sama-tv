@@ -165,15 +165,19 @@ class DetailsViewModel(
         viewModelScope.launch {
             try {
                 val details = repo.details(slug)
-                // Open on the season the user came from, else the one they last watched.
-                val fromScanCard = initialSeason?.trim('/')?.takeIf { path -> details.scans.any { it.path == path } }
-                val preferred = initialSeason?.takeIf { fromScanCard == null } ?: library.lastWatched(slug)?.seasonPath
+                // Open on the season (or scans) the user came from, else what they last watched or read.
+                val lastWatched = library.lastWatched(slug)
+                val lastRead = Services.reading.entries.value.filter { it.slug == slug }.maxByOrNull { it.updatedAt }
+                    ?.takeIf { it.updatedAt > (lastWatched?.updatedAt ?: 0L) }
+                val openOn = initialSeason ?: lastRead?.scanPath
+                val fromScans = openOn?.trim('/')?.takeIf { path -> details.scans.any { it.path == path } }
+                val preferred = initialSeason?.takeIf { fromScans == null } ?: lastWatched?.seasonPath
                 val index = preferred
                     ?.let { path -> details.seasons.indexOfFirst { it.base == Season("", path).base } }
                     ?.takeIf { it >= 0 } ?: 0
                 val lang = preferred?.let { Season("", it).lang } ?: details.seasons.getOrNull(index)?.lang ?: LANG_VOSTFR
-                // Scans: when coming from a scan card, or for a work that has nothing else.
-                val scan = fromScanCard ?: details.scans.firstOrNull()?.path?.takeIf { details.seasons.isEmpty() }
+                // Scans: when coming from a scan card, when read last, or for a work that has nothing else.
+                val scan = fromScans ?: details.scans.firstOrNull()?.path?.takeIf { details.seasons.isEmpty() }
                 _state.update { it.copy(details = Load.Ready(details), seasonIndex = index, lang = lang, scanPath = scan) }
                 if (scan != null) loadChapters() else loadEpisodes()
             } catch (e: CancellationException) {
@@ -361,10 +365,33 @@ private fun DetailsContent(
         )
     }
     var downloadSheet by remember { mutableStateOf(false) }
+    var episodePicker by remember { mutableStateOf(false) }
+    // Next episode to watch in this season, as for the "Reprendre" button.
+    val nextEpisode = last?.takeIf { it.seasonPath == seasonPath }?.let { if (it.finished) it.episodeIndex + 1 else it.episodeIndex } ?: 0
+    if (episodePicker && episodes != null) {
+        DownloadPicker(
+            title = "Choisir les épisodes",
+            subtitle = seasonName,
+            items = episodes.labels.mapIndexed { i, label ->
+                val name = episodeArt(state.art, label)?.title
+                val item = downloadByEpisode[i]
+                PickerItem(
+                    title = name ?: label,
+                    subtitle = listOfNotNull(label.takeIf { name != null }, "Vu".takeIf { progressByEpisode[i]?.finished == true })
+                        .joinToString(" · ").ifEmpty { null },
+                    number = episodeNumber(label)?.toString() ?: "${i + 1}",
+                    download = item?.let(::badgeText),
+                    selectable = item == null || item.state == DownloadState.FAILED,
+                )
+            },
+            startIndex = nextEpisode,
+            onConfirm = ::download,
+            onDismiss = { episodePicker = false },
+        )
+    }
     if (downloadSheet && episodes != null) {
         val count = episodes.labels.size
-        // Next episode to watch in this season, as for the "Reprendre" button.
-        val next = last?.takeIf { it.seasonPath == seasonPath }?.let { if (it.finished) it.episodeIndex + 1 else it.episodeIndex } ?: 0
+        val next = nextEpisode
         fun range(n: Int): List<Int> = (next until minOf(count, next + n)).toList()
         fun number(i: Int) = episodeNumber(episodes.labels[i])?.toString() ?: "${i + 1}"
         fun rangeLabel(r: List<Int>) = "Les ${r.size} prochains · ép. ${number(r.first())} à ${number(r.last())}"
@@ -372,6 +399,7 @@ private fun DetailsContent(
             title = "Télécharger",
             subtitle = "$seasonName · pour regarder sans connexion",
             actions = listOfNotNull(
+                SheetAction("Choisir les épisodes…", Icons.Filled.Check) { episodePicker = true },
                 range(5).takeIf { it.size > 1 }?.let { r -> SheetAction(rangeLabel(r), DownloadIcon) { download(r) } },
                 range(10).takeIf { it.size > 5 }?.let { r -> SheetAction(rangeLabel(r), DownloadIcon) { download(r) } },
                 if (count <= MAX_SEASON_DOWNLOAD) SheetAction("Toute la saison · $count épisodes", DownloadIcon) { download((0 until count).toList()) } else null,
@@ -410,9 +438,30 @@ private fun DetailsContent(
         )
     }
     var chaptersSheet by remember { mutableStateOf(false) }
+    var chapterPicker by remember { mutableStateOf(false) }
+    val nextChapter = lastRead?.let { if (it.finished) it.chapterIndex + 1 else it.chapterIndex } ?: 0
+    if (chapterPicker && chapters != null && scan != null) {
+        DownloadPicker(
+            title = "Choisir les chapitres",
+            subtitle = scan.name,
+            items = chapters.labels.mapIndexed { i, label ->
+                val item = downloadByChapter[i]
+                PickerItem(
+                    title = label,
+                    subtitle = listOfNotNull("${chapters.pageCount(i)} pages", "Lu".takeIf { readByChapter[i]?.finished == true }).joinToString(" · "),
+                    number = chapterNumber(chapters.labels, i),
+                    download = item?.let(::scanBadge),
+                    selectable = item == null || item.state == DownloadState.FAILED,
+                )
+            },
+            startIndex = nextChapter,
+            onConfirm = ::downloadChapters,
+            onDismiss = { chapterPicker = false },
+        )
+    }
     if (chaptersSheet && chapters != null && scan != null) {
         val count = chapters.labels.size
-        val next = lastRead?.let { if (it.finished) it.chapterIndex + 1 else it.chapterIndex } ?: 0
+        val next = nextChapter
         fun range(n: Int): List<Int> = (next until minOf(count, next + n)).toList()
         fun number(i: Int) = chapters.labels[i].removePrefix("Chapitre ")
         fun rangeLabel(r: List<Int>) = "Les ${r.size} prochains · ch. ${number(r.first())} à ${number(r.last())}"
@@ -421,6 +470,7 @@ private fun DetailsContent(
             title = "Télécharger",
             subtitle = "${scan.name} · pour lire sans connexion",
             actions = listOfNotNull(
+                SheetAction("Choisir les chapitres…", Icons.Filled.Check) { chapterPicker = true },
                 range(5).takeIf { it.size > 1 }?.let { r -> SheetAction(rangeLabel(r), DownloadIcon) { downloadChapters(r) } },
                 range(10).takeIf { it.size > 5 }?.let { r -> SheetAction(rangeLabel(r), DownloadIcon) { downloadChapters(r) } },
                 range(25).takeIf { it.size > 10 }?.let { r -> SheetAction(rangeLabel(r), DownloadIcon) { downloadChapters(r) } },
@@ -820,6 +870,11 @@ private fun EpisodesRow(
                         if (inProgress) SheetAction("Lire depuis le début", Icons.Filled.Refresh) { onPlay(index, 0.0) } else null,
                         if (entry.finished) SheetAction("Marquer comme non vu", Icons.Filled.Close) { Services.library.markUnwatched(entry) }
                         else SheetAction("Marquer comme vu", Icons.Filled.Check) { Services.library.markWatched(entry) },
+                        if ((0 until index).any { progressByEpisode[it]?.finished != true }) {
+                            SheetAction("Marquer comme vu jusqu'ici", Icons.Filled.Check) {
+                                Services.library.markWatchedUpTo((0..index).map { entryFor(it, eps.labels[it]) })
+                            }
+                        } else null,
                         if (Services.isTv) null else when (download?.state) {
                             null -> SheetAction("Télécharger", DownloadIcon) { onDownload(index) }
                             DownloadState.DONE -> SheetAction("Supprimer le téléchargement", Icons.Filled.Delete) { Services.downloads.remove(download.id) }

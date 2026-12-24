@@ -95,6 +95,20 @@ class LibraryStore(context: Context) {
         saveProgress(episode.copy(positionSec = length, durationSec = length, updatedAt = System.currentTimeMillis()))
     }
 
+    /** Marks as watched every episode of [episodes]: a season's, in order, up to the one held. */
+    fun markWatchedUpTo(episodes: List<WatchEntry>) {
+        val times = catchUpTimes(episodes.map { it.finished }, episodes.map { it.updatedAt }, System.currentTimeMillis())
+        val marked = episodes.zip(times).mapNotNull { (entry, at) ->
+            val length = maxOf(entry.durationSec, 1.0)
+            at?.let { entry.copy(positionSec = length, durationSec = length, updatedAt = it) }
+        }
+        if (marked.isEmpty()) return
+        val keys = marked.map { it.syncKey }.toSet()
+        val list = _episodes.updateAndGet { list -> (marked.reversed() + list.filterNot { it.syncKey in keys }).take(MAX_EPISODES) }
+        write(KEY_EPISODES, list)
+        listener?.onEpisodeSaved(marked.last())
+    }
+
     fun markUnwatched(episode: WatchEntry) =
         saveProgress(episode.copy(positionSec = 0.0, durationSec = 0.0, updatedAt = System.currentTimeMillis()))
 
@@ -184,6 +198,6 @@ class LibraryStore(context: Context) {
         const val KEY_FAVORITES = "favorites"
         const val KEY_FAVORITE_STAMPS = "favorite_stamps"
         const val KEY_RESUME_HIDDEN = "resume_hidden"
-        const val MAX_EPISODES = 2000
+        const val MAX_EPISODES = 5000
     }
 }

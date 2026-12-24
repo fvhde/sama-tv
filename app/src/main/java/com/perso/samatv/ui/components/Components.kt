@@ -15,6 +15,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -700,6 +702,8 @@ fun ActionSheet(title: String, subtitle: String?, actions: List<SheetAction>, on
                 .onPreviewKeyEvent { it.nativeKeyEvent.downTime <= openedAt }
                 .width(440.dp)
                 .background(CardSurface, RoundedCornerShape(16.dp))
+                // A phone in landscape is too short for the longest menus.
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

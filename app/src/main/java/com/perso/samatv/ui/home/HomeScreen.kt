@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -190,7 +193,8 @@ private fun HomeContent(
     val heroHeight = when {
         // Upright: a tall billboard, but the first row still shows below it.
         portrait -> minOf(screenWidth * 1.05f, screenHeight * 0.62f).dp
-        compact -> screenHeight.dp
+        // Less the status bar, when it is shown.
+        compact -> screenHeight.dp - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         else -> (screenHeight * 0.8f).dp
     }
     val listState = rememberLazyListState()
@@ -215,6 +219,20 @@ private fun HomeContent(
             is AppUpdater.State.Failed -> updateMenu(state.release, updater, state.message)
             else -> null
         }
+    }
+    fun showSettings() {
+        val display = Services.display
+        val shown = display.statusBar.value
+        sheet = CardMenu(
+            "Réglages",
+            null,
+            listOf(
+                SheetAction(if (shown) "Masquer la barre d'état" else "Afficher la barre d'état", if (shown) Icons.Filled.Close else Icons.Filled.Check) {
+                    display.setStatusBar(!shown)
+                },
+                SheetAction("Synchronisation Wi-Fi", Icons.Filled.Refresh) { onOpenSync() },
+            ),
+        )
     }
     fun favoriteAction(slug: String, title: String, image: String): SheetAction {
         val isFavorite = favorites.any { it.slug == slug }
@@ -252,7 +270,7 @@ private fun HomeContent(
                 } else {
                     Spacer(Modifier.height(90.dp))
                 }
-                TopBar(onOpenSearch, onOpenSync, onOpenDownloads, update, ::showUpdate)
+                TopBar(onOpenSearch, onOpenSync, onOpenDownloads, ::showSettings, update, ::showUpdate)
             }
         }
         if (resume.isNotEmpty()) {
@@ -267,14 +285,14 @@ private fun HomeContent(
                             else "${entry.scanName} · ${entry.chapterLabel} · page ${entry.page + 1} / ${entry.pageCount}",
                             progress = if (entry.finished) null else entry.progress,
                             badges = listOf("SCANS"),
-                            onClick = { onRead(entry.toReadRequest()) },
+                            // The show's page, on these scans: its main button carries on reading.
+                            onClick = { onOpenDetails(entry.slug, entry.scanPath) },
                             onLongClick = {
                                 sheet = CardMenu(
                                     entry.title,
                                     "${entry.scanName} · ${entry.chapterLabel}",
                                     listOfNotNull(
                                         SheetAction(if (entry.finished) "Chapitre suivant" else "Reprendre", Icons.Filled.PlayArrow) { onRead(entry.toReadRequest()) },
-                                        SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(entry.slug, entry.scanPath) },
                                         if (entry.finished) null else SheetAction("Marquer comme lu", Icons.Filled.Check) { Services.reading.markRead(entry) },
                                         SheetAction("Retirer de « Reprendre la lecture »", Icons.Filled.Close) { library.hideFromResume(entry.slug) },
                                     ),
@@ -292,14 +310,13 @@ private fun HomeContent(
                         subtitle = if (entry.finished) "${entry.seasonName} · épisode suivant"
                         else "${entry.seasonName} · ${entry.episodeLabel} · ${formatTime(remaining)} restantes",
                         progress = if (entry.finished) null else entry.progress,
-                        onClick = { onPlay(entry.toPlayRequest()) },
+                        onClick = { onOpenDetails(entry.slug, entry.seasonPath) },
                         onLongClick = {
                             sheet = CardMenu(
                                 entry.title,
                                 "${entry.seasonName} · ${entry.episodeLabel}",
                                 listOfNotNull(
                                     SheetAction(if (entry.finished) "Épisode suivant" else "Reprendre", Icons.Filled.PlayArrow) { onPlay(entry.toPlayRequest()) },
-                                    SheetAction("Voir la fiche", Icons.Filled.Info) { onOpenDetails(entry.slug, entry.seasonPath) },
                                     if (entry.finished) null else SheetAction("Marquer comme vu", Icons.Filled.Check) { library.markWatched(entry) },
                                     SheetAction("Retirer de « Reprendre la lecture »", Icons.Filled.Close) { library.hideFromResume(entry.slug) },
                                 ),
@@ -405,10 +422,13 @@ private fun TopBar(
     onOpenSearch: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onSettings: () -> Unit,
     update: AppUpdater.State,
     onUpdate: () -> Unit,
 ) {
     val narrow = isNarrow()
+    // On a phone or a tablet upright it would push the icons off the screen: under them.
+    val updateBelow = LocalConfiguration.current.screenWidthDp < 900
     Row(
         Modifier
             .fillMaxWidth()
@@ -423,16 +443,27 @@ private fun TopBar(
             NavLink("Catalogue", selected = false, onClick = onOpenSearch)
         }
         Spacer(Modifier.weight(1f))
-        when (update) {
-            is AppUpdater.State.Available -> PillButton("Mise à jour ${update.release.version}", onUpdate, icon = Icons.Filled.Refresh, primary = true)
-            is AppUpdater.State.Downloading -> Text("Téléchargement… ${update.percent} %", style = MaterialTheme.typography.titleSmall, color = Accent)
-            is AppUpdater.State.NeedsPermission -> PillButton("Autoriser la mise à jour", onUpdate, icon = Icons.Filled.Settings, primary = true)
-            is AppUpdater.State.Failed -> PillButton("Mise à jour : réessayer", onUpdate, icon = Icons.Filled.Refresh)
-            AppUpdater.State.UpToDate -> Unit
-        }
+        if (!updateBelow) UpdateStatus(update, onUpdate)
         NavIcon(Icons.Filled.Search, onClick = onOpenSearch)
         if (!Services.isTv) NavIcon(DownloadIcon, onClick = onOpenDownloads)
-        NavIcon(Icons.Filled.Refresh, onClick = onOpenSync)
+        // A TV has no status bar to set: straight to the sync.
+        if (Services.isTv) NavIcon(Icons.Filled.Refresh, onClick = onOpenSync) else NavIcon(Icons.Filled.Settings, onClick = onSettings)
+    }
+    if (updateBelow && update != AppUpdater.State.UpToDate) {
+        Box(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, top = 72.dp), contentAlignment = Alignment.TopEnd) {
+            UpdateStatus(update, onUpdate)
+        }
+    }
+}
+
+@Composable
+private fun UpdateStatus(update: AppUpdater.State, onUpdate: () -> Unit) {
+    when (update) {
+        is AppUpdater.State.Available -> PillButton("Mise à jour ${update.release.version}", onUpdate, icon = Icons.Filled.Refresh, primary = true)
+        is AppUpdater.State.Downloading -> Text("Téléchargement… ${update.percent} %", style = MaterialTheme.typography.titleSmall, color = Accent)
+        is AppUpdater.State.NeedsPermission -> PillButton("Autoriser la mise à jour", onUpdate, icon = Icons.Filled.Settings, primary = true)
+        is AppUpdater.State.Failed -> PillButton("Mise à jour : réessayer", onUpdate, icon = Icons.Filled.Refresh)
+        AppUpdater.State.UpToDate -> Unit
     }
 }
 
